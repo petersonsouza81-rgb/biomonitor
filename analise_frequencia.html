@@ -11,6 +11,10 @@
     if (window.top === window.self) location.replace("relatorio.html#calor");
   </script>
 
+  <!-- Primeira folha de estilo local: o calendario (flatpickr) grava nela ao se ajustar
+       em telas estreitas; sem isso ele tenta ler as folhas externas e da erro -->
+  <style id="estilo-calendario"></style>
+
   <!-- Fontes & Ícones -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,6 +23,8 @@
 
   <!-- Leaflet CSS -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <!-- Calendario de periodo (um campo, escolhe o primeiro e o ultimo dia) -->
+  <link rel="stylesheet" href="https://unpkg.com/flatpickr@4.6.13/dist/themes/dark.css">
 
   <style>
     :root {
@@ -266,6 +272,36 @@
       height: 20px;
       font-size: 9px;
     }
+    /* Prazo indeterminado: cinza claro (como no app) quando nao visitada no periodo */
+    .sede-heat-pin.prazo {
+      background: #d5dbe1;
+      border-color: #fff;
+      color: #334155;
+      width: 22px;
+      height: 22px;
+      font-size: 9px;
+    }
+    /* Visitada no periodo, mas com prazo indeterminado: anel cinza claro tracejado */
+    .sede-heat-pin.com-prazo {
+      outline: 3px dashed #d5dbe1;
+      outline-offset: 2px;
+    }
+
+    /* Periodo (um campo com calendario) */
+    .campo-periodo {
+      width: 215px;
+      padding: 4px 28px 4px 10px;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 9px center;
+    }
+    header > .panel-header .campo-periodo { max-width: 215px; }
+    /* Dias com vistoria ganham um ponto no calendario */
+    .flatpickr-day.tem-vistoria::after {
+      content: ""; position: absolute; left: 50%; bottom: 3px; width: 4px; height: 4px;
+      margin-left: -2px; border-radius: 50%; background: #22c55e;
+    }
+    .flatpickr-day.inRange.tem-vistoria::after, .flatpickr-day.selected.tem-vistoria::after { background: #fff; }
 
     /* TOOLTIP DO RAIO DE 300 METROS */
     .tooltip-raio-300m {
@@ -353,6 +389,12 @@
         <span>Sincronizar Zoom/Pan</span>
       </label>
 
+      <!-- Destacar sedes com prazo indeterminado (desligado: aparecem como as demais) -->
+      <label id="opcao-prazo" style="display:none; align-items:center; gap:6px; font-size:11px; color:var(--text-muted); cursor:pointer;" title="Marcado: mostra as sedes com prazo indeterminado (em cinza claro). Desmarcado: essas sedes saem do mapa e dos números">
+        <input type="checkbox" id="chk-prazo" onchange="togglePrazoIndeterminado()">
+        <span>Prazo indeterminado</span>
+      </label>
+
     </div>
   </header>
 
@@ -364,8 +406,8 @@
       <div class="panel-header">
         <div class="panel-title-tag">
           <span style="color:var(--primary-light);"><i class="fa-solid fa-calendar-week"></i></span>
-          <span id="title-left-panel">Semana Atual:</span>
-          <select id="select-semana-left" class="panel-select-semana" onchange="atualizarMapaEsquerdo()"></select>
+          <span id="title-left-panel">Período:</span>
+          <input type="text" id="periodo-left" class="panel-select-semana campo-periodo" readonly title="Clique e escolha no calendário o primeiro e o último dia">
         </div>
         <div class="panel-stats-inline" id="stats-inline-left">
           <span>Vistorias: <strong id="stats-left-vistorias">0</strong></span>
@@ -401,8 +443,8 @@
       <div class="panel-header">
         <div class="panel-title-tag">
           <span style="color:#38bdf8;"><i class="fa-solid fa-clock-rotate-left"></i></span>
-          <span>Semana Comparada:</span>
-          <select id="select-semana-right" class="panel-select-semana" onchange="atualizarMapaDireito()"></select>
+          <span>Comparar com:</span>
+          <input type="text" id="periodo-right" class="panel-select-semana campo-periodo" readonly title="Clique e escolha no calendário o primeiro e o último dia">
         </div>
         <div class="panel-stats-inline" id="stats-inline-right">
           <span>Vistorias: <strong id="stats-right-vistorias">0</strong></span>
@@ -441,6 +483,10 @@
   <!-- Leaflet.heat JS (Algoritmo de Densidade de Kernel) -->
   <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
 
+  <!-- Calendario de periodo em portugues -->
+  <script src="https://unpkg.com/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
+  <script src="https://unpkg.com/flatpickr@4.6.13/dist/l10n/pt.js"></script>
+
   <!-- Login e dados da usina no Supabase (substitui o dados_mapa.js) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
   <script src="supabase_config.js"></script>
@@ -453,6 +499,7 @@
     let tipoCalor = "pressao";       // "pressao" ou "frequencia"
     let exibirCirculos300m = true;
     let sincronizarNavegacao = true;
+    let exibirPrazo = false;         // destacar sedes com prazo indeterminado
 
     let mapLeft = null;
     let mapRight = null;
@@ -477,10 +524,20 @@
       posicionarBarraSemana("single");
       carregarDadosBase();
       initMapLeft();
-      popularSemanas();
+      definirPeriodosIniciais();
+      // A opcao so aparece se alguma sede tem prazo indeterminado
+      if (existePrazoIndeterminado()) document.getElementById("opcao-prazo").style.display = "flex";
+      atualizarLegendaVisual(true);
+      enquadrarTodasSedes();
       atualizarMapaEsquerdo();
       focarSedeDoEndereco();
     });
+
+    // Ao abrir, mostra todas as sedes da unidade
+    function enquadrarTodasSedes() {
+      const pts = [...mapaSedes.values()].map(s => s.coords).filter(c => isFinite(c[0]) && isFinite(c[1]));
+      if (pts.length) mapLeft.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: 13 });
+    }
 
     // O relatorio abre esta aba em uma sede com o endereco #sede=N
     function focarSedeDoEndereco() {
@@ -739,6 +796,13 @@
       }
     }
 
+    function togglePrazoIndeterminado() {
+      exibirPrazo = document.getElementById("chk-prazo").checked;
+      atualizarLegendaVisual(tipoCalor === "pressao");
+      atualizarMapaEsquerdo();
+      if (modoVisualizacao === "split" && mapRight) atualizarMapaDireito();
+    }
+
     function toggleCirculos300m() {
       exibirCirculos300m = document.getElementById("chk-raio-300m").checked;
       if (circlesLayerLeft) circlesLayerLeft.eachLayer(l => l.setStyle({ opacity: exibirCirculos300m ? 0.85 : 0, fillOpacity: exibirCirculos300m ? 0.35 : 0 }));
@@ -826,8 +890,11 @@
             ? `<span>Baixa</span><span>Média</span><span>Alta</span>`
             : `<span>1 visita</span><span>2 visitas</span><span>3+ visitas</span>`;
         }
+        const itemPrazo = exibirPrazo && existePrazoIndeterminado()
+          ? `<span title="Sede com prazo indeterminado (sem pressão de mosca). Visitada no período: anel cinza tracejado."><i class="fa-solid fa-circle" style="color:#d5dbe1"></i> Prazo indeterminado</span>`
+          : "";
         if (dotsEl) {
-          dotsEl.innerHTML = isPressao
+          dotsEl.innerHTML = (isPressao
             ? `<span><i class="fa-solid fa-circle" style="color:var(--status-alta)"></i> Alta</span>
                <span><i class="fa-solid fa-circle" style="color:var(--status-media)"></i> Média</span>
                <span><i class="fa-solid fa-circle" style="color:var(--status-baixa)"></i> Baixa</span>
@@ -835,7 +902,7 @@
             : `<span><i class="fa-solid fa-circle" style="color:#8b5cf6"></i> 3+ visitas</span>
                <span><i class="fa-solid fa-circle" style="color:#f59e0b"></i> 2 visitas</span>
                <span><i class="fa-solid fa-circle" style="color:#10b981"></i> 1 visita</span>
-               <span><i class="fa-solid fa-circle" style="color:#64748b"></i> Sem visita</span>`;
+               <span><i class="fa-solid fa-circle" style="color:#64748b"></i> Sem visita</span>`) + itemPrazo;
         }
       });
     }
@@ -843,12 +910,97 @@
     // =========================================================================
     // RENDERIZAÇÃO DOS MAPAS POR SEMANA (CALOR 300M + PINS)
     // =========================================================================
-    function getVistoriasDaSemana(semanaId) {
-      const sObj = semanasDisponiveis.find(x => x.id === semanaId);
-      return sObj ? sObj.vistorias : [];
+    // Prazo indeterminado (prazo especial do gestor), definido em biomonitor_nuvem.js
+    function prazoSede(num) {
+      return typeof prazoDaSede === "function" ? prazoDaSede(num) : null;
+    }
+    function existePrazoIndeterminado() {
+      for (const num of mapaSedes.keys()) if (prazoSede(num)) return true;
+      return false;
+    }
+    function textoPrazo(p) {
+      const esc = t => { const d = document.createElement("div"); d.textContent = t || ""; return d.innerHTML; };
+      const dd = d => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+      return `Prazo indeterminado desde ${dd(p.inicio)}` + (p.motivo ? `: ${esc(p.motivo)}` : "");
     }
 
-    function renderizarSemanaNoMapa(mapInstance, weekId, heatLayerRef, markersLayerRef, circlesLayerRef, statsElements) {
+    // ---- Periodo: um campo com calendario (clica no primeiro e no ultimo dia) ----
+    const calendarios = {};          // lado -> instancia do flatpickr
+    const periodos = {};             // lado -> { ini, fim }
+    const diasComVistoria = new Set();
+
+    function chaveDia(d) {
+      return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    }
+    function lerPeriodo(lado) {
+      return periodos[lado] || null;
+    }
+    function criarCalendario(lado, ini, fim, minimo, maximo, aoMudar) {
+      const el = document.getElementById(`periodo-${lado}`);
+      periodos[lado] = { ini, fim };
+      if (typeof flatpickr === "undefined") {
+        // Sem internet para a biblioteca: mostra o periodo fixo
+        const f = d => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+        el.value = `${f(ini)} a ${f(fim)}`;
+        return;
+      }
+      calendarios[lado] = flatpickr(el, {
+        mode: "range",
+        locale: (flatpickr.l10ns && flatpickr.l10ns.pt) || "default",
+        dateFormat: "d/m/Y",
+        defaultDate: [ini, fim],
+        minDate: minimo || null,
+        maxDate: maximo,
+        disableMobile: true,
+        onDayCreate: (_, __, ___, dia) => {
+          if (diasComVistoria.has(chaveDia(dia.dateObj))) {
+            dia.classList.add("tem-vistoria");
+            dia.title = "Dia com vistoria";
+          }
+        },
+        onClose: datas => {
+          // Um clique so = um dia; dois cliques = do primeiro ao ultimo
+          if (!datas.length) {
+            calendarios[lado].setDate([periodos[lado].ini, periodos[lado].fim], false);
+            return;
+          }
+          const a = datas[0], b = datas[datas.length - 1];
+          periodos[lado] = a <= b ? { ini: a, fim: b } : { ini: b, fim: a };
+          if (datas.length === 1) calendarios[lado].setDate([a, a], false);
+          aoMudar();
+        }
+      });
+    }
+    function getVistoriasDoPeriodo(periodo) {
+      if (!periodo) return [];
+      return todasVistorias.filter(v => {
+        const d = parseData(v.data_vistoria || v.data);
+        return d >= periodo.ini && d <= periodo.fim;
+      });
+    }
+
+    // Abre na semana (seg a dom) da vistoria mais recente; o comparado e a semana anterior
+    function definirPeriodosIniciais() {
+      let ultima = null, primeira = null;
+      todasVistorias.forEach(v => {
+        const d = parseData(v.data_vistoria || v.data);
+        if (d.getFullYear() < 1900) return;
+        diasComVistoria.add(chaveDia(d));
+        if (!ultima || d > ultima) ultima = d;
+        if (!primeira || d < primeira) primeira = d;
+      });
+      const base = ultima || new Date();
+      const seg = new Date(base.getFullYear(), base.getMonth(), base.getDate() - ((base.getDay() + 6) % 7));
+      const dom = new Date(seg.getFullYear(), seg.getMonth(), seg.getDate() + 6);
+      const segAnt = new Date(seg.getFullYear(), seg.getMonth(), seg.getDate() - 7);
+      const domAnt = new Date(seg.getFullYear(), seg.getMonth(), seg.getDate() - 1);
+      const hoje = new Date();
+      const max = dom > hoje ? dom : hoje;
+      criarCalendario("left", seg, dom, primeira, max, atualizarMapaEsquerdo);
+      criarCalendario("right", segAnt, domAnt, primeira, max, atualizarMapaDireito);
+    }
+
+    function renderizarSemanaNoMapa(mapInstance, periodo, heatLayerRef, markersLayerRef, circlesLayerRef, statsElements) {
       markersLayerRef.clearLayers();
       circlesLayerRef.clearLayers();
 
@@ -856,7 +1008,9 @@
         mapInstance.removeLayer(heatLayerRef);
       }
 
-      const vistorias = getVistoriasDaSemana(weekId);
+      // Opcao "Prazo indeterminado" desmarcada: essas sedes saem do mapa e dos numeros
+      const ocultar = num => !exibirPrazo && !!prazoSede(num);
+      const vistorias = getVistoriasDoPeriodo(periodo).filter(v => !ocultar(String(v.num_sede || "").trim()));
       const heatPoints = [];
       const sedesNaSemana = new Map();
 
@@ -879,8 +1033,11 @@
 
       // 1. Renderizar Sedes e Círculos de 300 Metros
       mapaSedes.forEach(sede => {
+        if (ocultar(sede.num_sede)) return;
         const visitasDestaSede = sedesNaSemana.get(sede.num_sede);
         const [lat, lon] = sede.coords;
+        const prazo = exibirPrazo ? prazoSede(sede.num_sede) : null;
+        const linhaPrazo = prazo ? `<br><span style="color:#64748b;"><i class="fa-solid fa-hourglass-half"></i> ${textoPrazo(prazo)}</span>` : "";
 
         if (visitasDestaSede && visitasDestaSede.length > 0) {
           const ultV = visitasDestaSede[visitasDestaSede.length - 1];
@@ -909,8 +1066,8 @@
               corHex = "#10b981";
               pesoCalor = 0.35;
             }
-            labelTooltip = `<strong>Frequência de Visitas:</strong> <span style="font-weight:700; color:${corHex};">${qtdVisitas} visita(s) na semana</span>`;
-            pinTitle = `Sede ${sede.num_sede} - ${qtdVisitas} visita(s) na semana`;
+            labelTooltip = `<strong>Frequência de Visitas:</strong> <span style="font-weight:700; color:${corHex};">${qtdVisitas} visita(s) no período</span>`;
+            pinTitle = `Sede ${sede.num_sede} - ${qtdVisitas} visita(s) no período`;
           } else {
             // MODO PRESSÃO DE MOSCAS
             if (pressao === "Alta") {
@@ -946,14 +1103,14 @@
             <div style="font-size:11px; line-height:1.4;">
               <strong>Sede ${sede.num_sede}</strong> - ${sede.nome_sede}<br>
               <strong>Raio de Influência:</strong> 300 metros<br>
-              ${labelTooltip}
+              ${labelTooltip}${prazo ? `<br><i class="fa-solid fa-hourglass-half"></i> Prazo indeterminado` : ""}
             </div>
           `, { className: "tooltip-raio-300m", sticky: true, direction: "top" });
           circulo300m.addTo(circlesLayerRef);
 
           // PINO NO CENTRO
           const pinHtml = `
-            <div class="sede-heat-pin ${classeP}" title="${pinTitle}">
+            <div class="sede-heat-pin ${classeP}${prazo ? " com-prazo" : ""}" title="${pinTitle}${prazo ? " - Prazo indeterminado" : ""}">
               ${sede.num_sede}
             </div>
           `;
@@ -973,25 +1130,30 @@
               <strong>Proprietário:</strong> ${sede.proprietario || '-'}<br>
               <strong>Raio de Influência:</strong> 300 metros no entorno<br>
               <hr style="margin:6px 0; border:none; border-top:1px solid #cbd5e1;">
-              <strong>Frequência na Semana:</strong> <span style="font-weight:700; color:${corHex};">${qtdVisitas} visita(s)</span><br>
+              <strong>Frequência no Período:</strong> <span style="font-weight:700; color:${corHex};">${qtdVisitas} visita(s)</span><br>
               <strong>Última Vistoria:</strong> ${ultV.data_vistoria || ultV.data || '-'} ${ultV.hora_vistoria || ''}<br>
               <strong>Pressão:</strong> <span style="font-weight:700; color:${corHex}">${pressao}</span> (${bandeiras} bandeiras)<br>
               <strong>Larva/Pupa:</strong> ${ultV.larva_pupa || '-'} | <strong>Inseticida:</strong> ${ultV.inseticida || '-'}<br>
-              <strong>Avaliador:</strong> ${ultV.matricula || '-'}
+              <strong>Avaliador:</strong> ${ultV.matricula || '-'}${linhaPrazo}
             </div>
           `);
           m.addTo(markersLayerRef);
         } else {
-          // Sede NÃO visitada nesta semana: renderizar como ghost discreto
-          const ghostHtml = `<div class="sede-heat-pin ghost" title="Sede ${sede.num_sede} (Não visitada nesta semana)">${sede.num_sede}</div>`;
+          // Sede NÃO visitada no período: ghost discreto, ou cinza claro se tem prazo indeterminado
+          const tam = prazo ? 22 : 20;
+          const ghostHtml = prazo
+            ? `<div class="sede-heat-pin prazo" title="Sede ${sede.num_sede} - Prazo indeterminado">${sede.num_sede}</div>`
+            : `<div class="sede-heat-pin ghost" title="Sede ${sede.num_sede} (Não visitada no período)">${sede.num_sede}</div>`;
           const ghostIcon = L.divIcon({
             html: ghostHtml,
             className: "custom-ghost-pin-wrapper",
-            iconSize: [20, 20],
-            iconAnchor: [10, 10]
+            iconSize: [tam, tam],
+            iconAnchor: [tam / 2, tam / 2]
           });
           const gm = L.marker([lat, lon], { icon: ghostIcon });
-          gm.bindTooltip(`Sede ${sede.num_sede} (Sem vistoria nesta semana)`, { direction: "top", offset: [0, -8] });
+          gm.bindTooltip(prazo
+            ? `<strong>Sede ${sede.num_sede}</strong> - sem vistoria no período<br><i class="fa-solid fa-hourglass-half"></i> ${textoPrazo(prazo)}`
+            : `Sede ${sede.num_sede} (Sem vistoria no período)`, { direction: "top", offset: [0, -8] });
           gm.addTo(markersLayerRef);
         }
       });
@@ -1029,26 +1191,24 @@
     }
 
     function atualizarMapaEsquerdo() {
-      const sel = document.getElementById("select-semana-left");
-      semanaAtualId = sel.value;
+      const periodo = lerPeriodo("left");
       const stats = {
         vistorias: document.getElementById("stats-left-vistorias"),
         sedes: document.getElementById("stats-left-sedes"),
         alta: document.getElementById("stats-left-alta")
       };
-      heatLayerLeft = renderizarSemanaNoMapa(mapLeft, semanaAtualId, heatLayerLeft, markersLayerLeft, circlesLayerLeft, stats);
+      heatLayerLeft = renderizarSemanaNoMapa(mapLeft, periodo, heatLayerLeft, markersLayerLeft, circlesLayerLeft, stats);
     }
 
     function atualizarMapaDireito() {
       if (!mapRight) return;
-      const sel = document.getElementById("select-semana-right");
-      semanaComparadaId = sel.value;
+      const periodo = lerPeriodo("right");
       const stats = {
         vistorias: document.getElementById("stats-right-vistorias"),
         sedes: document.getElementById("stats-right-sedes"),
         alta: document.getElementById("stats-right-alta")
       };
-      heatLayerRight = renderizarSemanaNoMapa(mapRight, semanaComparadaId, heatLayerRight, markersLayerRight, circlesLayerRight, stats);
+      heatLayerRight = renderizarSemanaNoMapa(mapRight, periodo, heatLayerRight, markersLayerRight, circlesLayerRight, stats);
     }
   </script>
 </body>

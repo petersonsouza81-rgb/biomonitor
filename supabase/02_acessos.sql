@@ -68,6 +68,7 @@ alter table public.sedes     enable row level security;
 alter table public.vistorias enable row level security;
 alter table public.fotos     enable row level security;
 alter table public.historico enable row level security;
+alter table public.prazos_sedes enable row level security;
 
 -- -------------------------------------------------------------------------
 -- Regras por tabela
@@ -152,6 +153,15 @@ create policy "gestor apaga fotos" on public.fotos for delete to authenticated
   using (exists (
     select 1 from public.vistorias v
     where v.id = fotos.vistoria_id and public.tem_acesso(v.usina_id, array['gestor'])));
+
+-- prazo especial das sedes (todos da unidade veem; gestor define, muda e tira)
+drop policy if exists "ver prazos" on public.prazos_sedes;
+create policy "ver prazos" on public.prazos_sedes for select to authenticated
+  using (public.tem_acesso(usina_id));
+drop policy if exists "gestor define prazos" on public.prazos_sedes;
+create policy "gestor define prazos" on public.prazos_sedes for all to authenticated
+  using (public.tem_acesso(usina_id, array['gestor']))
+  with check (public.tem_acesso(usina_id, array['gestor']));
 
 -- historico
 drop policy if exists "gestor ve o historico" on public.historico;

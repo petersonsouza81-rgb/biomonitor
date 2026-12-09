@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Prazo das sedes - BioMonitor</title>
+<link rel="icon" href="favicon.ico">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #eef2ec; color: #0f1f2a; padding: 20px 16px 60px; }
+  main { max-width: 1120px; margin: 0 auto; }
+  .topo { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+  .topo img { width: 48px; height: 48px; border-radius: 10px; }
+  h1 { font-size: 22px; line-height: 1.2; }
+  h2 { font-size: 16px; margin-bottom: 10px; }
+  .sub { font-size: 14px; color: #52606d; }
+  .header-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .header-actions > a { font-size: 13px; font-weight: 700; color: #1b4332; }
+  .caixa { background: #fff; border-radius: 14px; padding: 18px; box-shadow: 0 8px 24px rgba(15,31,42,.1); margin-bottom: 14px; }
+  .filtros { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin-bottom: 10px; }
+  label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 5px; }
+  input, select { width: 100%; padding: 10px 12px; font: inherit; font-size: 15px; border: 1px solid #c5ccd3; border-radius: 8px; background: #fff; color: #0f1f2a; }
+  input[type=checkbox] { width: 18px; height: 18px; accent-color: #1b4332; }
+  input:focus, select:focus { outline: 2px solid #1b4332; border-color: #1b4332; }
+  .campos { display: grid; grid-template-columns: 110px 170px 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .botoes { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { border: 0; border-radius: 8px; padding: 11px 14px; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; background: #1b4332; color: #fff; }
+  button.sec { background: #e3e8e5; color: #0f1f2a; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .msg { border-radius: 8px; padding: 10px 12px; font-size: 14px; font-weight: 700; margin-bottom: 10px; }
+  .erro { background: #fdecea; color: #8a1c12; }
+  .ok { background: #e6f4ea; color: #0e5a35; }
+  .rolar { overflow: auto; max-height: 60vh; border: 1px solid #e3e8e5; border-radius: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e9eeea; vertical-align: top; }
+  th { position: sticky; top: 0; background: #f5f8f5; font-size: 12px; color: #52606d; z-index: 1; }
+  td small { display: block; color: #52606d; font-size: 12px; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 6px; white-space: nowrap; }
+  .verde { background: #dcf5e4; color: #0e5a35; }
+  .amarelo { background: #fff2cc; color: #7a5200; }
+  .vermelho { background: #fde4e1; color: #8a1c12; }
+  .longe { color: #8a1c12; font-weight: 700; }
+  .resumo { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; font-size: 14px; }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; font-weight: 700; font-size: 14px; }
+  .hist li { list-style: none; padding: 9px 0; border-bottom: 1px solid #e9eeea; font-size: 14px; }
+  dialog { margin: auto; border: 0; border-radius: 14px; padding: 22px; width: min(420px, calc(100vw - 32px)); box-shadow: 0 24px 60px rgba(15,31,42,.35); }
+  dialog::backdrop { background: rgba(15,31,42,.5); }
+  dialog p { font-size: 16px; line-height: 1.45; margin-bottom: 16px; }
+  .dica { font-size: 13px; color: #52606d; margin-top: 8px; }
+  @media (max-width: 760px) {
+    .filtros { grid-template-columns: 1fr; }
+    .campos { grid-template-columns: 1fr 1fr; }
+    .campos > div:nth-child(n+3) { grid-column: 1 / -1; }
+    .header-actions { margin-left: 0; width: 100%; }
+    .botoes button { flex: 1 1 100%; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="topo">
+    <img src="logos/icon-192.png" alt="">
+    <div><h1>Prazo das sedes</h1><div class="sub" id="sub">Só gestores e administradores alteram. Vale para todos assim que for salvo.</div></div>
+    <div class="header-actions"><a href="index.html">Abrir o app</a><a href="relatorio.html">Relatórios</a></div>
+  </div>
+
+  <div id="msg"></div>
+
+  <div class="caixa">
+    <h2 id="titulo-acao">Selecione as sedes na lista</h2>
+    <div class="campos">
+      <div><label for="dias">Prazo (dias)</label><input id="dias" type="number" value="30" min="16" max="90"></div>
+      <div><label for="inicio">Começa em</label><input id="inicio" type="date"></div>
+      <div><label for="motivo">Motivo</label><input id="motivo" list="motivos" maxlength="120" placeholder="Ex.: sem pressão de mosca">
+        <datalist id="motivos"><option>Sem pressão de mosca</option><option>Área fora do raio de vinhaça</option><option>Sem animais na sede</option><option>Sem acesso à sede</option></datalist></div>
+      <div><label for="solicitante">Solicitado por</label><input id="solicitante" maxlength="80" placeholder="Nome de quem pediu"></div>
+    </div>
+    <div class="botoes">
+      <button id="bt-definir" disabled>Aplicar prazo</button>
+      <button id="bt-remover" class="sec" disabled>Voltar ao prazo normal</button>
+      <button id="bt-descon" class="sec" disabled>Desconsiderar a última vistoria</button>
+      <button id="bt-recon" class="sec" disabled>Voltar a considerar</button>
+    </div>
+    <p class="dica" id="explica"></p>
+  </div>
+
+  <div class="caixa">
+    <div class="filtros">
+      <div><label for="busca">Buscar</label><input id="busca" type="search" placeholder="Número, sede, fazenda, proprietário ou região"></div>
+      <div><label for="filtro">Mostrar</label><select id="filtro">
+        <option value="todas">Todas</option><option value="especial">Com prazo especial</option><option value="encerrado">Prazo encerrado por vistoria</option><option value="vermelho">Atrasadas</option>
+        <option value="sem">Sem vistoria</option><option value="longe">Última vistoria longe da sede (mais de 1 km)</option><option value="ignorada">Com vistoria desconsiderada</option>
+      </select></div>
+    </div>
+    <div class="resumo" id="resumo"></div>
+    <div class="rolar"><table>
+      <thead><tr><th><input type="checkbox" id="todas" aria-label="Selecionar as sedes da lista"></th><th>Sede</th><th>Região</th><th>Última vistoria</th><th>Situação</th><th>Prazo especial</th></tr></thead>
+      <tbody id="linhas"><tr><td colspan="6">Carregando...</td></tr></tbody>
+    </table></div>
+    <p class="dica">Marcar a caixa do topo seleciona só as sedes que estão na lista agora.</p>
+  </div>
+
+  <div class="caixa"><details><summary>Histórico de alterações</summary><ul class="hist" id="hist"></ul></details></div>
+</main>
+
+<dialog id="confirma"><p id="confirma-texto"></p>
+  <div class="botoes"><button id="confirma-sim" type="button">Confirmar</button><button id="confirma-nao" type="button" class="sec">Cancelar</button></div></dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
+<script src="supabase_config.js"></script>
+<script src="biomonitor_nuvem.js"></script>
+<script>
+  const PRAZO_MIN = 16, PRAZO_MAX = 90; // os mesmos limites do banco (prazos_sedes.dias)
+  const $ = id => document.getElementById(id);
+  const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt !== undefined) e.textContent = txt; if (cls) e.className = cls; return e; };
+  const br = iso => iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "";
+  const hojeISO = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-"); };
+  const deBR = s => { const p = String(s || "").split("/"); return p.length === 3 ? new Date(+p[2], +p[1] - 1, +p[0]) : null; };
+  const ordem = v => String(v.data_vistoria).split("/").reverse().join("") + (v.hora_vistoria || "");
+
+  let sedes = [], visiveis = [], ocupado = false;
+  const marcadas = new Set();
+  const sb = BioMonitorNuvem.sb;
+  const podeGerir = () => { const u = BioMonitorNuvem.usuario(); return !!(u && u.podeGerir); };
+
+  function msg(t, ok) { const d = $("msg"); d.className = t ? "msg " + (ok ? "ok" : "erro") : ""; d.textContent = t || ""; if (t) d.scrollIntoView({ block: "nearest" }); }
+
+  function montar() {
+    if (window.DADOS_UNIDADE) $("sub").textContent = DADOS_UNIDADE.texto + " · só gestores e administradores alteram. Vale para todos assim que for salvo.";
+    const todas = window.DADOS_VISTORIAS_TODAS || [];
+    sedes = DADOS_SEDES.features.map(f => {
+      const p = f.properties, num = String(p.num_sede);
+      const daSede = todas.filter(v => String(v.num_sede) === num).sort((a, b) => ordem(a) < ordem(b) ? 1 : -1);
+      const ult = daSede.find(v => !v.desconsiderada_em) || null;
+      const pz = PRAZOS.sedes[num] || null;
+      return { num, p, ult, dist: ult && ult.distancia_sede_metros !== "" ? Number(ult.distancia_sede_metros) : null,
+        sit: situacaoPrazo(num, ult ? deBR(ult.data_vistoria) : null),
+        pz, fim: pz ? prazoEncerradoPor(num) : null, ignoradas: daSede.filter(v => v.desconsiderada_em),
+        busca: [num, p.nome_sede, p.fazenda, p.proprietario, p.regiao].join(" ").toLowerCase() };
+    }).sort((a, b) => (parseInt(a.num) || 0) - (parseInt(b.num) || 0));
+    listar();
+  }
+
+  function listar() {
+    const t = $("busca").value.trim().toLowerCase(), f = $("filtro").value;
+    visiveis = sedes.filter(s => s.busca.includes(t) && (f === "todas" || (f === "especial" && s.pz && !s.fim) || (f === "encerrado" && s.pz && s.fim) || (f === "vermelho" && s.sit.status === "vermelho") ||
+      (f === "sem" && !s.ult) || (f === "longe" && s.dist > 1000) || (f === "ignorada" && s.ignoradas.length)));
+    const tb = $("linhas");
+    tb.textContent = "";
+    if (!visiveis.length) { const td = el("td", "Nenhuma sede nesta lista."); td.colSpan = 6; const tr = el("tr"); tr.append(td); tb.append(tr); }
+    const rot = { verde: "Em dia", amarelo: "Atenção", vermelho: "Atrasada" };
+    visiveis.forEach(s => {
+      const tr = el("tr"), c = el("input");
+      c.type = "checkbox"; c.checked = marcadas.has(s.num); c.setAttribute("aria-label", "Sede " + s.p.nome_sede);
+      c.onchange = () => { c.checked ? marcadas.add(s.num) : marcadas.delete(s.num); acoes(); };
+      const td = (...n) => { const x = el("td"); x.append(...n); tr.append(x); };
+      td(c);
+      td(el("strong", s.p.nome_sede || s.num), el("small", s.p.fazenda || ""));
+      td(s.p.regiao || "");
+      const u = [s.ult ? s.ult.data_vistoria + " " + (s.ult.hora_vistoria || "") : "Nunca"];
+      if (s.dist > 1000) u.push(el("small", "lançada a " + (s.dist / 1000).toFixed(1).replace(".", ",") + " km", "longe"));
+      if (s.ignoradas.length) u.push(el("small", s.ignoradas.length + " desconsiderada(s)"));
+      td(...u);
+      td(el("span", !s.ult && !s.sit.prazo ? "Sem vistoria" : rot[s.sit.status], "tag " + s.sit.status), ...(s.sit.vence ? [el("small", "prazo até " + dataCurta(s.sit.vence))] : []));
+      td(...(s.pz && s.fim ? [el("span", "Encerrado", "tag"), el("small", "pela vistoria de " + s.fim.data + " " + s.fim.hora), el("small", "era " + s.pz.dias + " dias desde " + br(s.pz.inicio))]
+        : s.pz ? [el("strong", s.pz.dias + " dias"), el("small", "desde " + br(s.pz.inicio) + " · " + s.pz.motivo), el("small", "pedido por " + s.pz.solicitante)] : ["-"]));
+      tb.append(tr);
+    });
+    const n = k => sedes.filter(s => s.sit.status === k).length;
+    const rs = $("resumo");
+    rs.textContent = "";
+    rs.append(el("span", n("verde") + " em dia", "tag verde"), el("span", n("amarelo") + " em atenção", "tag amarelo"), el("span", n("vermelho") + " atrasadas", "tag vermelho"),
+      el("span", sedes.filter(s => s.pz && !s.fim).length + " com prazo especial"),
+      ...(sedes.some(s => s.pz && s.fim) ? [el("span", "· " + sedes.filter(s => s.pz && s.fim).length + " encerrados por vistoria")] : []),
+      el("span", "· " + visiveis.length + " na lista"));
+    acoes();
+  }
+
+  function acoes() {
+    const sel = sedes.filter(s => marcadas.has(s.num));
+    const pode = podeGerir();
+    $("titulo-acao").textContent = !pode ? "Só gestores e administradores podem alterar prazos"
+      : sel.length ? sel.length + (sel.length === 1 ? " sede selecionada" : " sedes selecionadas") : "Selecione as sedes na lista";
+    $("bt-definir").disabled = !pode || ocupado || !sel.length;
+    $("bt-remover").disabled = !pode || ocupado || !sel.some(s => s.pz);
+    $("bt-descon").disabled = !pode || ocupado || !sel.some(s => s.ult);
+    $("bt-recon").disabled = !pode || ocupado || !sel.some(s => s.ignoradas.length);
+    $("todas").checked = visiveis.length > 0 && visiveis.every(s => marcadas.has(s.num));
+    const d = parseInt($("dias").value) || 0, folga = CONFIG_BIOMONITOR.amarelo_max_dias - CONFIG_BIOMONITOR.verde_max_dias;
+    $("explica").textContent = d > folga ? `Com ${d} dias: verde até ${d - folga}, amarelo de ${d - folga + 1} a ${d}, vermelho a partir de ${d + 1}. A conta começa na data de início. Quando a equipe fizer uma vistoria na sede, o prazo especial acaba sozinho e ela volta ao prazo normal.` : "";
+  }
+
+  // Confirmação dentro da página: alguns navegadores bloqueiam o confirm() nativo
+  function perguntar(pergunta) {
+    const d = $("confirma");
+    $("confirma-texto").textContent = pergunta;
+    d.showModal();
+    return new Promise(feito => {
+      $("confirma-sim").onclick = () => d.close("sim");
+      $("confirma-nao").onclick = () => d.close("nao");
+      d.onclose = () => feito(d.returnValue === "sim");
+      d.oncancel = () => { d.returnValue = "nao"; };
+    });
+  }
+
+  // Grava no banco (as regras do banco recusam quem não é gestor) e baixa os dados de novo
+  async function enviar(gravar, pergunta, feito) {
+    if (ocupado || !(await perguntar(pergunta))) return;
+    ocupado = true; acoes(); msg("");
+    try {
+      const { data, error } = await gravar();
+      if (error) throw error;
+      if (Array.isArray(data) && !data.length) throw new Error("Nada foi alterado. Confira se você é gestor desta unidade.");
+      marcadas.clear();
+      await BioMonitorNuvem.atualizar(false);
+      msg(feito, true);
+      carregarHistorico();
+    } catch (e) {
+      msg(/check/i.test(e.message || "") ? `Confira os campos: prazo de ${PRAZO_MIN} a ${PRAZO_MAX} dias, motivo e quem solicitou.`
+        : /row-level|permission/i.test(e.message || "") ? "Sem permissão: só gestores e administradores desta unidade alteram prazos."
+        : "Não foi possível salvar: " + (e.message || e));
+    }
+    ocupado = false; montar();
+  }
+
+  const escolhidas = () => sedes.filter(s => marcadas.has(s.num));
+  const motivo = () => $("motivo").value.trim(), solicitante = () => $("solicitante").value.trim();
+  const exige = () => { if (motivo().length < 3 || solicitante().length < 2) { msg("Informe o motivo e quem solicitou."); return false; } return true; };
+  $("bt-definir").onclick = () => {
+    const s = escolhidas(), dias = parseInt($("dias").value), inicio = $("inicio").value;
+    if (!exige()) return;
+    if (!(dias >= PRAZO_MIN && dias <= PRAZO_MAX)) { msg(`O prazo deve ter de ${PRAZO_MIN} a ${PRAZO_MAX} dias.`); return; }
+    if (!inicio) { msg("Informe a data de início."); return; }
+    enviar(() => sb.from("prazos_sedes").upsert(s.map(x => ({ sede_id: x.p.sede_id, dias, inicio, motivo: motivo(), solicitante: solicitante() })), { onConflict: "sede_id" }).select("id"),
+      `Aplicar prazo de ${dias} dias em ${s.length} sede(s)?`, "Prazo aplicado.");
+  };
+  $("bt-remover").onclick = () => {
+    const s = escolhidas().filter(x => x.pz);
+    enviar(() => sb.from("prazos_sedes").delete().in("sede_id", s.map(x => x.p.sede_id)).select("id"), `Voltar ${s.length} sede(s) ao prazo normal?`, "Prazo normal de volta.");
+  };
+  $("bt-descon").onclick = () => {
+    const s = escolhidas().filter(x => x.ult);
+    if (!exige()) return;
+    enviar(() => sb.from("vistorias").update({ desconsiderada_em: new Date().toISOString(), desconsiderada_motivo: motivo(), desconsiderada_solicitante: solicitante() })
+      .in("id", s.map(x => x.ult.id)).select("id"),
+      `Desconsiderar a última vistoria de ${s.length} sede(s)? Ela continua guardada e dá para voltar a considerar.`, "Vistorias desconsideradas.");
+  };
+  $("bt-recon").onclick = () => {
+    const ids = escolhidas().flatMap(x => x.ignoradas.map(v => v.id));
+    enviar(() => sb.from("vistorias").update({ desconsiderada_em: null, desconsiderada_motivo: null, desconsiderada_solicitante: null }).in("id", ids).select("id"),
+      `Voltar a considerar ${ids.length} vistoria(s)?`, "Vistorias consideradas de novo.");
+  };
+  $("todas").onchange = e => { visiveis.forEach(s => e.target.checked ? marcadas.add(s.num) : marcadas.delete(s.num)); listar(); };
+  $("busca").oninput = $("filtro").onchange = listar;
+  $("dias").oninput = acoes;
+  $("inicio").value = hojeISO();
+
+  // Histórico: alterações de prazo e de vistorias desconsideradas, vindas do registro do banco
+  async function carregarHistorico() {
+    const u = BioMonitorNuvem.usuario();
+    if (!u) return;
+    const { data, error } = await sb.from("historico").select("tabela, registro_id, acao, antes, depois, usuario_id, quando")
+      .eq("usina_id", u.usinaId).in("tabela", ["prazos_sedes", "vistorias"]).order("quando", { ascending: false }).limit(500);
+    const ul = $("hist");
+    ul.textContent = "";
+    if (error) { ul.append(el("li", "O histórico só aparece para gestores e administradores.")); return; }
+    const numPorSede = {};
+    DADOS_SEDES.features.forEach(f => { numPorSede[f.properties.sede_id] = f.properties.num_sede; });
+    const ids = [...new Set(data.map(h => h.usuario_id).filter(Boolean))];
+    const nomes = {};
+    if (ids.length) {
+      const pf = await sb.from("perfis").select("id, nome").in("id", ids);
+      (pf.data || []).forEach(p => { nomes[p.id] = p.nome; });
+    }
+    const quem = id => id === u.id ? "você" : (nomes[id] || "usuário da equipe");
+    const linhas = data.map(h => {
+      const a = h.antes || {}, d = h.depois || {}, linha = d.sede_id ? d : a;
+      const sede = "sede " + (numPorSede[linha.sede_id] || "?");
+      if (h.tabela === "prazos_sedes") {
+        return h.acao === "delete" ? { t: `Voltou ao prazo normal: ${sede}` }
+          : { t: `Prazo de ${d.dias} dias a partir de ${br(d.inicio)}: ${sede}`, m: d.motivo, s: d.solicitante };
+      }
+      if ((a.desconsiderada_em || null) === (d.desconsiderada_em || null)) return null;
+      return d.desconsiderada_em ? { t: `Desconsiderou a vistoria de ${br(d.data_vistoria)}: ${sede}`, m: d.desconsiderada_motivo, s: d.desconsiderada_solicitante }
+        : { t: `Voltou a considerar a vistoria de ${br(a.data_vistoria)}: ${sede}` };
+    }).map((x, i) => x && { ...x, h: data[i] }).filter(Boolean).slice(0, 100);
+    if (!linhas.length) ul.append(el("li", "Nenhuma alteração ainda."));
+    linhas.forEach(x => {
+      const li = el("li");
+      li.append(el("strong", new Date(x.h.quando).toLocaleString("pt-BR") + " · " + quem(x.h.usuario_id)), el("div", x.t));
+      if (x.m) li.append(el("div", "Motivo: " + x.m + (x.s ? " · pedido por " + x.s : ""), "sub"));
+      ul.append(li);
+    });
+  }
+
+  // Dados novos do banco (depois de salvar, ou ao abrir) remontam a lista
+  window.aoReceberDadosNuvem = () => { montar(); };
+  montar();
+  carregarHistorico();
+</script>
+</body>
+</html>

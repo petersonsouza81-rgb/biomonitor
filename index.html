@@ -518,6 +518,42 @@
       cursor: pointer;
     }
 
+    /* Prazo especial definido pelo gestor: cinza claro, discreto; vencido volta ao vermelho */
+    .sede-pin.status-prazo {
+      background: #d5dbe1;
+      color: #64748b;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    }
+
+    .sede-pin.status-prazo .sede-tag {
+      opacity: 0.75;
+    }
+
+    @media (max-width: 640px) {
+      .badge-stats .stat-prazo { display: none !important; }
+    }
+
+    .status-indicator-badge.status-prazo {
+      background: rgba(203, 213, 225, 0.15);
+      color: #e2e8f0;
+      border: 1px solid #94a3b8;
+    }
+
+    .detail-status-box.status-prazo {
+      background: rgba(203, 213, 225, 0.1);
+      border-color: rgba(203, 213, 225, 0.4);
+      color: #e2e8f0;
+    }
+
+    .ponto-card-num.status-prazo {
+      background: #94a3b8;
+    }
+
+    .ponto-status-tag.status-prazo {
+      background: #e2e8f0;
+      color: #475569;
+    }
+
     .sede-pin.status-verde {
       background: linear-gradient(135deg, #22c55e 0%, #15803d 100%);
       box-shadow: 0 3px 12px rgba(34, 197, 94, 0.55);
@@ -1699,6 +1735,7 @@
           <div class="stat-item" title="Até 7 dias (Em dia)" data-lim-title="Até {V} dias (Em dia)"><span class="dot-green"></span> <span id="count-verde">0</span></div>
           <div class="stat-item" title="8 a 15 dias (Atenção)" data-lim-title="{A1} a {A} dias (Atenção)"><span class="dot-yellow"></span> <span id="count-amarelo">0</span></div>
           <div class="stat-item" title="A partir de 16 dias / Sem visita" data-lim-title="A partir de {R} dias / Sem visita"><span class="dot-red"></span> <span id="count-vermelho">0</span></div>
+          <div class="stat-item stat-prazo" title="Prazo Indeterminado" style="display:none;"><span class="dot-red" style="background:#d5dbe1; box-shadow:none;"></span> <span id="count-prazo">0</span></div>
         </div>
 
         <!-- Vistorias guardadas no celular aguardando envio -->
@@ -1721,6 +1758,12 @@
         <button type="button" data-mapa="satelite" onclick="escolherMapaBase('satelite')"><i class="fa-solid fa-satellite"></i> Google Satélite</button>
         <button type="button" data-mapa="ruas" onclick="escolherMapaBase('ruas')"><i class="fa-solid fa-map"></i> Mapa de ruas</button>
       </div>
+
+      <div class="config-secao">Painéis</div>
+      <a class="config-item" href="relatorio.html"><i class="fa-solid fa-chart-pie" style="color:#4ade80;"></i> Relatório online</a>
+      <a class="config-item" href="relatorio.html#calor"><i class="fa-solid fa-fire" style="color:#f97316;"></i> Calor &amp; Retorno</a>
+      <a class="config-item" href="relatorio_sede.html"><i class="fa-solid fa-file-lines" style="color:#38bdf8;"></i> Relatório por sede</a>
+      <a class="config-item" href="prazos_sedes.html" id="link-prazos" style="display:none;"><i class="fa-solid fa-hourglass-half" style="color:#cbd5e1;"></i> Prazo das sedes</a>
 
       <div class="config-secao">Aplicativo</div>
       <a class="config-item" href="guia_campo.html?v=biomonitor_v23"><i class="fa-solid fa-person-digging" style="color:#38bdf8;"></i> Guia do Campo</a>
@@ -1797,6 +1840,10 @@
         <div class="legend-row">
           <span class="legend-color vermelho"></span>
           <span><strong data-lim-text="≥ {R} dias">≥ 16 dias</strong> (Vermelho - Atrasado)</span>
+        </div>
+        <div class="legend-row" id="legenda-prazo" style="display:none;">
+          <span class="legend-color" style="background:#d5dbe1;"></span>
+          <span><strong>Prazo Indeterminado</strong></span>
         </div>
       </div>
     </div>
@@ -2369,6 +2416,9 @@
       if (ev) ev.stopPropagation();
       const painel = document.getElementById("painel-config");
       const aberto = painel.classList.toggle("aberto");
+      // Prazo das sedes so para gestor e administrador da unidade
+      const u = window.BioMonitorNuvem && BioMonitorNuvem.usuario();
+      document.getElementById("link-prazos").style.display = u && u.podeGerir ? "" : "none";
       const conta = document.getElementById("bm-usuario-painel");
       if (aberto && conta) conta.classList.remove("aberto");
       document.getElementById("btn-config").setAttribute("aria-expanded", aberto ? "true" : "false");
@@ -2405,6 +2455,8 @@
         sedesData = DADOS_SEDES.features;
         renderizarSedes();
         enquadrarSedes();
+        const legPrazo = document.getElementById("legenda-prazo");
+        if (legPrazo) legPrazo.style.display = sedesData.some(f => prazoDaSede(f.properties.num_sede)) ? "" : "none";
       }
     }
 
@@ -2457,7 +2509,10 @@
 
     // Calcula status temático conforme regra de vistoria:
     // Limites definidos em scripts/biomonitor_config.json (padrao: verde <= 7, amarelo 8 a 15, vermelho >= 16)
-    function calcularStatusTematico(vistoria) {
+    // numSede: aplica o prazo especial da sede, quando o gestor definiu um (biomonitor_nuvem.js)
+    function calcularStatusTematico(vistoria, numSede) {
+      const especial = numSede !== undefined ? statusPrazoEspecial(vistoria, numSede) : null;
+      if (especial) return especial;
       if (!vistoria) {
         return {
           status: "vermelho",
@@ -2530,6 +2585,37 @@
       }
     }
 
+    function dataDaVistoria(v) {
+      if (!v) return null;
+      const dt = parseDataBR(v.data_vistoria || v.data);
+      if (dt) return dt;
+      const d = v.salvoEm ? new Date(v.salvoEm) : null;
+      return d && !isNaN(d.getTime()) ? d : null;
+    }
+
+    function statusPrazoEspecial(vistoria, numSede) {
+      const s = situacaoPrazo(numSede, dataDaVistoria(vistoria));
+      if (!s.prazo) return null;
+      const vis = { verde: ["#22c55e", "fa-check"], amarelo: ["#eab308", "fa-clock"], vermelho: ["#ef4444", "fa-triangle-exclamation"] }[s.status];
+      return {
+        status: s.status,
+        classe: s.status === "vermelho" ? "status-vermelho" : "status-prazo",
+        cor: vis[0],
+        label: s.status === "vermelho" ? `Prazo venceu em ${dataCurta(s.vence)}` : `Prazo até ${dataCurta(s.vence)}`,
+        sublabel: `Prazo especial de ${s.prazo.dias} dias`,
+        dias: s.dias,
+        icone: vis[1],
+        prazo: s.prazo
+      };
+    }
+
+    // Aviso no cartão da sede; motivo e solicitante são texto digitado pelo gestor
+    function avisoPrazoHtml(prazo) {
+      if (!prazo) return "";
+      const txt = t => { const d = document.createElement("div"); d.textContent = t; return d.innerHTML; };
+      return `<div style="margin-top:5px; font-size:11px;"><i class="fa-solid fa-hourglass-half"></i> <strong>Prazo especial de ${prazo.dias} dias</strong> desde ${dataCurta(prazo.inicio)}: ${txt(prazo.motivo)}${prazo.solicitante ? ` (solicitado por ${txt(prazo.solicitante)})` : ""}</div>`;
+    }
+
     function getStatusSede(numSede) {
       const visitas = historicoVisitas.filter(x => String(x.num_sede) === String(numSede));
       if (visitas.length > 0) {
@@ -2566,7 +2652,7 @@
         }
 
         const vistoria = getStatusSede(p.num_sede);
-        const st = calcularStatusTematico(vistoria);
+        const st = calcularStatusTematico(vistoria, p.num_sede);
 
         const iconHtml = `
           <div class="sede-pin ${st.classe}" title="Sede ${p.num_sede} - ${st.label} (${st.sublabel})">
@@ -2582,7 +2668,8 @@
           iconAnchor: [18, 18]
         });
 
-        const marker = L.marker([lat, lon], { icon: customIcon });
+        // Sedes com prazo especial ficam por baixo das demais
+        const marker = L.marker([lat, lon], { icon: customIcon, zIndexOffset: st.classe === "status-prazo" ? -1000 : 0 });
         marker.bindTooltip(`<b>Sede ${p.num_sede}</b> - ${p.nome_sede || ''}`, {
           direction: "top",
           offset: [0, -10],
@@ -2612,7 +2699,7 @@
       const btnTexto = document.getElementById("btn-visitar-texto");
 
       const v = vistoria || getStatusSede(p.num_sede);
-      const st = calcularStatusTematico(v);
+      const st = calcularStatusTematico(v, p.num_sede);
       const totalVisitasSede = historicoVisitas.filter(x => String(x.num_sede) === String(p.num_sede)).length;
 
       if (v) {
@@ -2627,15 +2714,17 @@
             Pressão: <strong>${v.pressao || '-'}</strong> | Bandeiras: <strong>${v.bandeiras !== undefined ? v.bandeiras : '-'}</strong> | Larva/Pupa: <strong>${v.larva_pupa || '-'}</strong> | Inseticida: <strong>${v.inseticida || '-'}</strong>
             ${v.possiveis_causadores ? ` | Causadores: <strong>${v.possiveis_causadores}</strong>` : ''}
           </div>
+          ${avisoPrazoHtml(st.prazo)}
         `;
         btnTexto.innerText = "Lançar Nova Vistoria";
       } else {
-        statusBox.className = "detail-status-box status-vermelho";
+        statusBox.className = `detail-status-box ${st.classe}`;
         statusTexto.innerHTML = `
           <div style="display:flex; align-items:center; gap:6px; margin-bottom:4px;">
-            <span class="status-indicator-badge status-vermelho"><i class="fa-solid fa-triangle-exclamation"></i> Sem Vistoria (≥ ${LIM_AMARELO + 1} dias)</span>
+            <span class="status-indicator-badge ${st.classe}"><i class="fa-solid ${st.icone}"></i> ${st.prazo ? `${st.label} (${st.sublabel})` : `Sem Vistoria (≥ ${LIM_AMARELO + 1} dias)`}</span>
           </div>
           <div style="font-size:11px; opacity:0.9;">Nenhuma vistoria registrada para esta sede até o momento.</div>
+          ${avisoPrazoHtml(st.prazo)}
         `;
         btnTexto.innerText = "Preencher Vistoria";
       }
@@ -2821,8 +2910,9 @@
       }
 
       // Uma foto com coordenada para cada item com algo a registrar
-      const camposPreenchidos = Object.keys(FOTO_CAMPOS).filter(fotoExigida);
-      const semFoto = camposPreenchidos.find(c => !fotosVistoria[c]);
+      // Pressao Baixa: foto opcional (salva se tirada, mas nao bloqueia)
+      const camposPreenchidos = Object.keys(FOTO_CAMPOS).filter(c => fotoVisivel(c) && fotosVistoria[c]);
+      const semFoto = Object.keys(FOTO_CAMPOS).filter(fotoExigida).find(c => !fotosVistoria[c]);
       if (semFoto) {
         showToast(`Tire a foto do item "${FOTO_CAMPOS[semFoto]}"!`, "error");
         const el = document.querySelector(`.foto-campo[data-foto="${semFoto}"]`);
@@ -3002,7 +3092,7 @@
       container.innerHTML = lista.map(feat => {
         const p = feat.properties;
         const v = getStatusSede(p.num_sede);
-        const st = calcularStatusTematico(v);
+        const st = calcularStatusTematico(v, p.num_sede);
         const nomeSede = p.nome_sede || `Sede ${p.num_sede}`;
         const fazenda = p.fa_completo || p.fazenda || 'Sem Fazenda';
         const prop = p.proprietario ? ` • ${p.proprietario}` : '';
@@ -3084,13 +3174,15 @@
       let countVerde = 0;
       let countAmarelo = 0;
       let countVermelho = 0;
+      let countPrazo = 0;
 
       const sedesLista = sedesData.length ? sedesData : (typeof DADOS_SEDES !== "undefined" ? DADOS_SEDES.features : []);
       sedesLista.forEach(feature => {
         const p = feature.properties;
         const v = getStatusSede(p.num_sede);
-        const st = calcularStatusTematico(v);
-        if (st.status === "verde") countVerde++;
+        const st = calcularStatusTematico(v, p.num_sede);
+        if (st.classe === "status-prazo") countPrazo++;
+        else if (st.status === "verde") countVerde++;
         else if (st.status === "amarelo") countAmarelo++;
         else countVermelho++;
       });
@@ -3101,6 +3193,11 @@
       if (elV) elV.innerText = `${countVerde}`;
       if (elA) elA.innerText = `${countAmarelo}`;
       if (elR) elR.innerText = `${countVermelho}`;
+      const elP = document.getElementById("count-prazo");
+      if (elP) {
+        elP.innerText = `${countPrazo}`;
+        elP.parentElement.style.display = countPrazo ? "" : "none";
+      }
     }
 
     function exportarExcelNavegador() {
@@ -3196,7 +3293,7 @@
     }
 
     // Sem bandeira, sem larva/pupa, sem inseticida ou sem causador nao ha o que fotografar
-    function fotoExigida(campo) {
+    function fotoVisivel(campo) {
       const valor = valorAtualCampo(campo);
       if (campo === "bandeiras") return parseInt(valor) > 0;
       if (campo === "larva_pupa") return valor === "Presença";
@@ -3204,9 +3301,24 @@
       return valor !== "";
     }
 
+    // Pressao Baixa: o botao da foto aparece, mas a foto e opcional
+    function fotoOpcional(campo) {
+      return campo === "pressao" && valorAtualCampo(campo) === "Baixa";
+    }
+
+    function fotoExigida(campo) {
+      return fotoVisivel(campo) && !fotoOpcional(campo);
+    }
+
     function atualizarCamposFoto() {
       document.querySelectorAll(".foto-campo[data-foto]").forEach(el => {
-        el.style.display = fotoExigida(el.dataset.foto) ? "" : "none";
+        const campo = el.dataset.foto;
+        el.style.display = fotoVisivel(campo) ? "" : "none";
+        const opc = fotoOpcional(campo) ? "1" : "";
+        if (el.dataset.opc !== opc) {
+          el.dataset.opc = opc;
+          if (!fotosVistoria[campo]) renderizarCampoFoto(campo);
+        }
       });
     }
 
@@ -3218,7 +3330,7 @@
         el.innerHTML = `
           <input type="file" accept="image/*" capture="environment" style="display:none" onchange="processarFotoCampo('${campo}', this)">
           <button type="button" class="btn-foto" onclick="this.previousElementSibling.click()">
-            <i class="fa-solid fa-camera"></i> Tirar foto - ${FOTO_CAMPOS[campo]}
+            <i class="fa-solid fa-camera"></i> Tirar foto - ${FOTO_CAMPOS[campo]}${fotoOpcional(campo) ? " (opcional)" : ""}
           </button>`;
         return;
       }

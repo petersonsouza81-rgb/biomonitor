@@ -494,12 +494,13 @@
       break-inside: avoid;
       page-break-inside: avoid;
     }
+    /* Foto inteira, sem cortar: as deitadas ficam com faixas em cima e embaixo */
     .foto-card img {
       width: 100%;
       aspect-ratio: 3 / 4;
-      object-fit: cover;
+      object-fit: contain;
       display: block;
-      background: #f1f5f9;
+      background: #e2e8f0;
     }
     .foto-card div {
       font-size: 10px;
@@ -724,6 +725,13 @@
       return { cor: "#dc2626", texto: "Atrasada" };
     }
 
+    // Ultima vistoria da sede sem o filtro de datas (o prazo nao depende do periodo escolhido)
+    function ultimaGeral(numSede) {
+      const ds = VISTORIAS.filter(v => String(v.num_sede) === String(numSede))
+        .map(v => parseDataBR(v.data_vistoria, v.hora_vistoria)).filter(Boolean);
+      return ds.length ? new Date(Math.max(...ds)) : null;
+    }
+
     function sedesComVistoria() {
       return SEDES.map(f => String(f.properties.num_sede)).filter(n => vistoriasDaSede(n).length > 0);
     }
@@ -871,7 +879,12 @@
       for (let i = 1; i < vis.length; i++) intervalos.push(diasEntre(vis[i - 1]._data, vis[i]._data));
       const intervaloMedio = intervalos.length ? (intervalos.reduce((a, b) => a + b, 0) / intervalos.length) : null;
       const diasUltima = ultima ? Math.max(0, diasEntre(ultima, hoje)) : null;
-      const st = statusPorDias(diasUltima);
+      let st = statusPorDias(diasUltima);
+      const sp = situacaoPrazo(p.num_sede, ultimaGeral(p.num_sede));
+      if (sp.prazo) {
+        const base = { verde: ["#16a34a", "Em dia"], amarelo: ["#d97706", "Próxima do prazo"], vermelho: ["#dc2626", "Atrasada"] }[sp.status];
+        st = { cor: base[0], texto: `${base[1]}, prazo especial de ${sp.prazo.dias} dias` };
+      }
       const nInseticida = vis.filter(v => v.inseticida === "Aplicado").length;
       const contPressao = { "Alta": 0, "Média": 0, "Baixa": 0 };
       vis.forEach(v => { if (contPressao[v.pressao] !== undefined) contPressao[v.pressao]++; });

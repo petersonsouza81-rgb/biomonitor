@@ -106,6 +106,27 @@ create table if not exists public.vistorias (
 create index if not exists vistorias_sede_data_idx on public.vistorias (sede_id, data_vistoria desc);
 create index if not exists vistorias_usina_data_idx on public.vistorias (usina_id, data_vistoria desc);
 
+-- Vistoria que o gestor mandou desconsiderar: continua guardada, só não conta no status
+alter table public.vistorias
+  add column if not exists desconsiderada_em timestamptz,
+  add column if not exists desconsiderada_motivo text,
+  add column if not exists desconsiderada_solicitante text;
+
+-- Prazo especial da sede (ex.: sem pressão de mosca). Acaba sozinho na primeira
+-- vistoria feita depois de definido (conta feita no site, em biomonitor_nuvem.js).
+create table if not exists public.prazos_sedes (
+  id            uuid primary key default gen_random_uuid(),
+  sede_id       uuid not null unique references public.sedes (id) on delete cascade,
+  usina_id      uuid not null references public.usinas (id),  -- preenchido sozinho a partir da sede
+  dias          int  not null check (dias between 16 and 90),
+  inicio        date not null,
+  motivo        text not null check (length(trim(motivo)) >= 3),
+  solicitante   text not null check (length(trim(solicitante)) >= 2),
+  definido_em   timestamptz not null default now(),
+  definido_por  uuid default auth.uid() references public.perfis (id) on delete set null
+);
+create index if not exists prazos_sedes_usina_idx on public.prazos_sedes (usina_id);
+
 -- Arquivo no Storage (bucket "fotos"), sempre em <usina_id>/<vistoria_id>/<arquivo>
 create table if not exists public.fotos (
   id           uuid primary key default gen_random_uuid(),
@@ -215,6 +236,26 @@ create trigger historico after insert or update or delete on public.sedes
 drop trigger if exists historico on public.acessos;
 create trigger historico after insert or update or delete on public.acessos
   for each row execute function public.registrar_historico();
+drop trigger if exists historico on public.prazos_sedes;
+create trigger historico after insert or update or delete on public.prazos_sedes
+  for each row execute function public.registrar_historico();
+
+-- Prazo: usina vem da sede; data e autor de cada definição ficam registrados
+create or replace function public.prazos_preparar()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  select s.usina_id into new.usina_id from public.sedes s where s.id = new.sede_id;
+  if new.usina_id is null then
+    raise exception 'Sede % não encontrada', new.sede_id;
+  end if;
+  new.definido_em := now();
+  new.definido_por := auth.uid();
+  return new;
+end $$;
+
+drop trigger if exists prazos_preparar on public.prazos_sedes;
+create trigger prazos_preparar before insert or update on public.prazos_sedes
+  for each row execute function public.prazos_preparar();
 
 -- -------------------------------------------------------------------------
 -- Telas de consulta para o site (respeitam as regras de acesso de quem consulta)
@@ -248,6 +289,7 @@ join public.usinas u on u.id = s.usina_id
 left join lateral (
   select v.* from public.vistorias v
   where v.sede_id = s.id
+    and v.desconsiderada_em is null
     and (u.inicio_monitoramento is null or v.data_vistoria >= u.inicio_monitoramento)
   order by v.data_vistoria desc, v.hora_vistoria desc nulls last, v.criado_em desc
   limit 1
@@ -270,7 +312,9 @@ select
   v.pressao, v.bandeiras, v.larva_pupa, v.inseticida, v.possiveis_causadores, v.observacoes,
   round(extensions.st_y(v.local_gps::extensions.geometry)::numeric, 6) as lat_gps,
   round(extensions.st_x(v.local_gps::extensions.geometry)::numeric, 6) as lon_gps,
-  v.distancia_sede_m, v.alertas, v.origem, v.kobo_id, v.criado_em
+  v.distancia_sede_m, v.alertas, v.origem, v.kobo_id, v.criado_em,
+  -- colunas novas sempre no fim (o banco só aceita acrescentar colunas à tela no final)
+  v.desconsiderada_em, v.desconsiderada_motivo, v.desconsiderada_solicitante
 from public.vistorias v
 join public.sedes s on s.id = v.sede_id
 join public.usinas u on u.id = v.usina_id;

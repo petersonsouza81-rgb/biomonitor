@@ -24,6 +24,7 @@
   let cache = lerCache();
   let sessao = null;
   let atualizando = false;
+  let ultimasPorSede = null; // cache da última vistoria de cada sede (prazo especial)
 
   function lerCache() {
     try { return JSON.parse(localStorage.getItem(CACHE_KEY) || "null"); } catch (e) { return null; }
@@ -41,7 +42,11 @@
       : { verde_max_dias: 7, amarelo_max_dias: 15, distancia_max_metros: 500, inicio_monitoramento: "" };
     window.DADOS_SEDES = d ? d.sedes : { type: "FeatureCollection", features: [] };
     window.DADOS_PONTOS = window.DADOS_SEDES;
-    window.DADOS_VISTORIAS_KOBO = d ? d.vistorias : [];
+    // TODAS inclui as desconsideradas (página Prazo das sedes); as demais páginas só contam as válidas
+    window.DADOS_VISTORIAS_TODAS = d ? d.vistorias : [];
+    window.DADOS_VISTORIAS_KOBO = window.DADOS_VISTORIAS_TODAS.filter(v => !v.desconsiderada_em);
+    window.PRAZOS = { sedes: (d && d.prazos) || {} };
+    ultimasPorSede = null;
     window.DADOS_ATUALIZADO_EM = c ? c.baixadoEm : undefined;
     // Usina (cliente) e unidade abertas, para títulos de relatórios e arquivos
     const u = d && d.usina;
@@ -57,6 +62,84 @@
     const iso = p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : data.slice(0, 10);
     return iso >= (window.CONFIG_BIOMONITOR.inicio_monitoramento || "");
   };
+
+  // -------------------------------------------------------------------------
+  // Prazo especial por sede (definido pelo gestor em prazos_sedes.html).
+  // Sem prazo, tudo segue o prazo normal da usina.
+  // -------------------------------------------------------------------------
+  const zerar = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const deISO = s => { const m = String(s || "").match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
+
+  // Momento da vistoria (data e hora do campo, horário local)
+  function momento(v) {
+    const d = String(v.data_vistoria || v.data || "").split("/");
+    if (d.length !== 3) return null;
+    const h = String(v.hora_vistoria || v.hora || "00:00").split(":");
+    const m = new Date(+d[2], +d[1] - 1, +d[0], +h[0] || 0, +h[1] || 0);
+    return isNaN(m) ? null : m;
+  }
+
+  // Última vistoria válida de cada sede (banco + vistorias guardadas neste celular)
+  function ultimaVistoria(num) {
+    if (!ultimasPorSede) {
+      ultimasPorSede = {};
+      let lista = (window.DADOS_VISTORIAS_KOBO || []).slice();
+      try { lista = lista.concat(JSON.parse(localStorage.getItem("visitas_historico") || "[]")); } catch (e) {}
+      lista.forEach(v => {
+        const m = v && momento(v), n = v && String(v.num_sede || "");
+        if (m && n && (!ultimasPorSede[n] || m > ultimasPorSede[n].quando)) {
+          ultimasPorSede[n] = { quando: m, data: v.data_vistoria || v.data, hora: v.hora_vistoria || v.hora || "" };
+        }
+      });
+    }
+    return ultimasPorSede[String(num)] || null;
+  }
+
+  // A primeira vistoria feita depois que o prazo foi definido (e a partir do início) encerra o prazo:
+  // a sede volta ao prazo normal sozinha. Devolve essa vistoria, ou null se o prazo segue valendo.
+  window.prazoEncerradoPor = function (num) {
+    const p = window.PRAZOS.sedes[String(num)];
+    const inicio = p && deISO(p.inicio);
+    if (!inicio) return null;
+    let limite = inicio;
+    const definido = p.em ? new Date(p.em) : null;
+    if (definido && !isNaN(definido) && definido > limite) limite = definido;
+    const u = ultimaVistoria(num);
+    return u && u.quando > limite ? u : null;
+  };
+
+  // Prazo especial em vigor da sede, ou null (prazo normal)
+  window.prazoDaSede = function (num) {
+    const p = window.PRAZOS.sedes[String(num)];
+    const inicio = p && deISO(p.inicio);
+    if (!inicio || !(p.dias > 0) || inicio > zerar(new Date())) return null;
+    if (window.prazoEncerradoPor(num)) return null;
+    return { dias: p.dias, inicio: inicio, motivo: p.motivo || "", solicitante: p.solicitante || "" };
+  };
+
+  // O amarelo avisa nos últimos dias, na mesma folga do prazo normal (ex.: 15 - 7 = 8)
+  window.limitesSede = function (num) {
+    const cfg = window.CONFIG_BIOMONITOR;
+    const p = window.prazoDaSede(num);
+    return p ? { verde: Math.max(0, p.dias - (cfg.amarelo_max_dias - cfg.verde_max_dias)), amarelo: p.dias, prazo: p }
+             : { verde: cfg.verde_max_dias, amarelo: cfg.amarelo_max_dias, prazo: null };
+  };
+
+  // Situação da sede a partir da data da última vistoria (Date ou null).
+  // No prazo especial, conta a partir da última vistoria ou do início do prazo, o mais recente.
+  window.situacaoPrazo = function (num, dataUltima) {
+    const lim = window.limitesSede(num);
+    let base = dataUltima ? zerar(dataUltima) : null;
+    if (lim.prazo && (!base || lim.prazo.inicio > base)) base = lim.prazo.inicio;
+    const out = { prazo: lim.prazo, verde: lim.verde, amarelo: lim.amarelo, dias: null, status: "vermelho", vence: null };
+    if (!base) return out;
+    out.dias = Math.max(0, Math.round((zerar(new Date()) - base) / 86400000));
+    out.status = out.dias <= lim.verde ? "verde" : (out.dias <= lim.amarelo ? "amarelo" : "vermelho");
+    out.vence = new Date(base.getFullYear(), base.getMonth(), base.getDate() + lim.amarelo);
+    return out;
+  };
+
+  window.dataCurta = d => String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0");
 
   publicar(cache);
 
@@ -123,18 +206,23 @@
       origem: r.origem === "app" ? "BioMonitor" : r.origem,
       submetido_em: r.criado_em, kobo_id: r.kobo_id,
       instance_id: "uuid:" + r.id,
-      fotos_arquivos: fotos || []
+      fotos_arquivos: fotos || [],
+      desconsiderada_em: r.desconsiderada_em || null,
+      desconsiderada_motivo: r.desconsiderada_motivo || "",
+      desconsiderada_solicitante: r.desconsiderada_solicitante || ""
     };
   }
 
   async function baixarDados(usuario) {
-    const [perfilR, usinasR] = await Promise.all([
+    const [perfilR, usinasR, acessosR] = await Promise.all([
       sb.from("perfis").select("nome, matricula, e_admin").eq("id", usuario.id).maybeSingle(),
-      sb.from("usinas").select("id, nome, municipio, uf, verde_max_dias, amarelo_max_dias, distancia_max_metros, inicio_monitoramento, empresas(nome)")
-        .eq("ativa", true).order("nome")
+      sb.from("usinas").select("id, empresa_id, nome, municipio, uf, verde_max_dias, amarelo_max_dias, distancia_max_metros, inicio_monitoramento, empresas(nome)")
+        .eq("ativa", true).order("nome"),
+      sb.from("acessos").select("empresa_id, usina_id, papel").eq("usuario_id", usuario.id)
     ]);
     if (perfilR.error) throw perfilR.error;
     if (usinasR.error) throw usinasR.error;
+    if (acessosR.error) throw acessosR.error;
     const usinas = usinasR.data.map(u => ({ id: u.id, nome: u.nome, empresa: u.empresas ? u.empresas.nome : "", u: u }));
     if (!usinas.length) {
       const e = new Error("sem_usina");
@@ -145,12 +233,25 @@
     if (!usinas.some(u => u.id === usinaId)) usinaId = usinas[0].id;
     const usina = usinas.find(u => u.id === usinaId).u;
 
-    const [sedes, vistorias, fotos] = await Promise.all([
+    const [sedes, vistorias, fotos, prazos] = await Promise.all([
       todas(() => sb.from("vw_status_sedes").select("*").eq("usina_id", usinaId).order("num_sede")),
       todas(() => sb.from("vw_vistorias").select("*").eq("usina_id", usinaId)
         .order("data_vistoria", { ascending: false }).order("criado_em", { ascending: false })),
-      todas(() => sb.from("fotos").select("vistoria_id, campo, caminho").like("caminho", usinaId + "/%").order("caminho"))
+      todas(() => sb.from("fotos").select("vistoria_id, campo, caminho").like("caminho", usinaId + "/%").order("caminho")),
+      todas(() => sb.from("prazos_sedes").select("sede_id, dias, inicio, motivo, solicitante, definido_em").eq("usina_id", usinaId).order("sede_id"))
     ]);
+    // Prazos por número da sede (é por número que as páginas procuram)
+    const numPorSede = {};
+    sedes.forEach(s => { numPorSede[s.sede_id] = String(s.num_sede); });
+    const prazosPorNum = {};
+    prazos.forEach(p => {
+      if (numPorSede[p.sede_id]) prazosPorNum[numPorSede[p.sede_id]] = {
+        sede_id: p.sede_id, dias: p.dias, inicio: p.inicio, motivo: p.motivo, solicitante: p.solicitante, em: p.definido_em
+      };
+    });
+    // Gestor (ou admin) desta usina pode mudar prazos e desconsiderar vistorias
+    const podeGerir = !!(perfilR.data && perfilR.data.e_admin) || acessosR.data.some(a =>
+      a.papel === "gestor" && (a.usina_id === usinaId || (!a.usina_id && a.empresa_id === usina.empresa_id)));
 
     // Fotos ficam em pasta privada: cada uma ganha um link temporário
     const links = {};
@@ -170,6 +271,7 @@
       perfil: perfilR.data || {},
       usinas: usinas.map(u => ({ id: u.id, nome: u.nome, empresa: u.empresa })),
       usinaId: usinaId,
+      podeGerir: podeGerir,
       dados: {
         config: {
           verde_max_dias: usina.verde_max_dias,
@@ -180,7 +282,8 @@
         usina: { id: usina.id, nome: usina.nome, municipio: usina.municipio, uf: usina.uf,
           empresa: usina.empresas ? usina.empresas.nome : "" },
         sedes: { type: "FeatureCollection", features: sedes.map(sedeParaFeature) },
-        vistorias: vistorias.map(v => vistoriaParaPagina(v, fotosPorVistoria[v.id]))
+        vistorias: vistorias.map(v => vistoriaParaPagina(v, fotosPorVistoria[v.id])),
+        prazos: prazosPorNum
       }
     };
   }
@@ -505,6 +608,9 @@
     };
     p.appendChild(sel);
     p.appendChild(elemento("button", { type: "button", textContent: "Buscar dados novos", onclick: () => { p.classList.remove("aberto"); atualizar(true); } }));
+    if (cache.podeGerir) {
+      p.appendChild(elemento("button", { type: "button", textContent: "Prazo das sedes", onclick: () => { location.href = "prazos_sedes.html"; } }));
+    }
     p.appendChild(elemento("button", { type: "button", className: "bm-sair", textContent: "Sair", onclick: () => sair(false) }));
     const btn = document.getElementById("bm-usuario-btn");
     if (btn && !btn.classList.contains("bm-flutuante")) {
@@ -587,7 +693,7 @@
     enviarVistoria: enviarVistoria,
     sair: () => sair(false),
     temSessao: async () => { const { data } = await sb.auth.getSession(); return !!(data && data.session); },
-    usuario: () => (cache ? { email: cache.email, perfil: cache.perfil, usinaId: cache.usinaId } : null)
+    usuario: () => (cache ? { id: cache.usuario, email: cache.email, perfil: cache.perfil, usinaId: cache.usinaId, podeGerir: !!cache.podeGerir } : null)
   };
   // Botões "Atualizar dados" dos relatórios
   window.BioMonitorAtualizacao = { abrir: () => atualizar(true) };

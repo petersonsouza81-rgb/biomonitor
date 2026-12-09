@@ -976,7 +976,7 @@
           <i class="fa-solid fa-circle-check" style="color:var(--status-verde);"></i>
         </div>
         <div class="kpi-value" id="kpi-em-dia" style="color:var(--status-verde);">0</div>
-        <div class="kpi-sub">Rotina de visita regular</div>
+        <div class="kpi-sub" id="kpi-em-dia-sub">Rotina de visita regular</div>
       </div>
 
       <div class="kpi-card amarelo">
@@ -1314,6 +1314,13 @@
           }
         }
 
+        // Prazo especial definido pelo gestor (biomonitor_nuvem.js)
+        const sp = situacaoPrazo(sede.num_sede, ult ? parseDataBR(dataUltima) : null);
+        if (sp.prazo) {
+          status = sp.status;
+          statusTexto = `${{ verde: "Em Dia", amarelo: "Atenção", vermelho: "Atrasada" }[status]} (prazo ${sp.prazo.dias}d)`;
+        }
+
         return {
           ...sede,
           total_vistorias: totalV,
@@ -1321,6 +1328,7 @@
           dias_sem_visita: dias,
           status: status,
           status_texto: statusTexto,
+          prazo: sp.prazo,
           ultima_pressao: pressao,
           ultimas_bandeiras: bandeiras,
           ultima_vistoria_obj: ult,
@@ -1330,7 +1338,9 @@
       });
 
       // Ordenar sedes: Mais críticas primeiro (Atrasadas -> Atenção -> Em Dia)
+      const peso = { vermelho: 2, amarelo: 1, verde: 0 };
       listaSedesGeral.sort((a, b) => {
+        if (peso[b.status] !== peso[a.status]) return peso[b.status] - peso[a.status];
         if (b.dias_sem_visita !== a.dias_sem_visita) {
           return b.dias_sem_visita - a.dias_sem_visita;
         }
@@ -1384,6 +1394,9 @@
       const pct = listaSedesGeral.length ? Math.round((sedesComVisita / listaSedesGeral.length) * 100) : 0;
       document.getElementById("kpi-sedes-percent").innerText = `${pct}% de cobertura`;
       document.getElementById("kpi-em-dia").innerText = emDia;
+      const emDiaEspecial = listaSedesGeral.filter(s => s.status === "verde" && s.prazo).length;
+      document.getElementById("kpi-em-dia-sub").innerText = emDiaEspecial
+        ? `${emDia - emDiaEspecial} na rotina + ${emDiaEspecial} com prazo especial` : "Rotina de visita regular";
       document.getElementById("kpi-atencao").innerText = atencao;
       document.getElementById("kpi-atrasadas").innerText = atrasadas;
       document.getElementById("kpi-pressao-alta").innerText = pressaoAlta;
@@ -1780,6 +1793,9 @@
         "Última Data Vistoria": s.ultima_data,
         "Dias Sem Visita": s.dias_sem_visita >= 999 ? "Sem Visita" : s.dias_sem_visita,
         "Status Temático": s.status_texto,
+        "Prazo Especial (dias)": s.prazo ? s.prazo.dias : "",
+        "Motivo do Prazo": s.prazo ? s.prazo.motivo : "",
+        "Prazo Solicitado por": s.prazo ? s.prazo.solicitante : "",
         "Pressão de Mosca": s.ultima_pressao,
         "Bandeiras": s.ultimas_bandeiras,
         "Total de Vistorias": s.total_vistorias,

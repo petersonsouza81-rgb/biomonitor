@@ -59,7 +59,8 @@ Em **Project Settings > API Keys** existem dois tipos de chave:
 - **Empresa > usinas > sedes > vistorias > fotos.** Cada vistoria pertence à usina da sua sede.
 - Na tabela `acessos`, cada linha dá a um usuário um papel em uma empresa: **gestor**, **tecnico** ou **leitor**. Se a usina ficar vazia, o papel vale para todas as usinas da empresa.
 - Se você marcar `ativa = false` em uma empresa ou usina, ninguém dela entra mais (por exemplo, com o contrato suspenso). Os dados continuam guardados.
-- Toda criação, correção ou exclusão de vistoria, sede ou acesso fica registrada em `historico`, com quem fez e quando.
+- Toda criação, correção ou exclusão de vistoria, sede, acesso ou prazo fica registrada em `historico`, com quem fez e quando.
+- **Prazo especial por sede** (`prazos_sedes`, de 16 a 90 dias): o gestor define na página `prazos_sedes.html`. Ele acaba sozinho na primeira vistoria feita depois de definido. Na mesma página, o gestor pode **desconsiderar** uma vistoria (colunas `desconsiderada_*` em `vistorias`): ela continua guardada, mas não conta no status.
 
 ## Plano gratuito
 

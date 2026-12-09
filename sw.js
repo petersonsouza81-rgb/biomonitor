@@ -1,5 +1,5 @@
 // A versao abaixo e atualizada automaticamente por scripts/atualizar_base_web.py
-const CACHE_NAME = 'biomonitor-sedes-20261109-relatorios';
+const CACHE_NAME = 'biomonitor-sedes-20261209-prazos';
 
 // Arquivos do proprio app
 const ASSETS_LOCAIS = [
@@ -9,6 +9,7 @@ const ASSETS_LOCAIS = [
   './analise_frequencia.html',
   './relatorio.html',
   './relatorio_sede.html',
+  './prazos_sedes.html',
   './manual.html',
   './supabase_config.js',
   './biomonitor_nuvem.js',
@@ -27,6 +28,9 @@ const ASSETS_EXTERNOS = [
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
   'https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js',
+  'https://unpkg.com/flatpickr@4.6.13/dist/flatpickr.min.js',
+  'https://unpkg.com/flatpickr@4.6.13/dist/l10n/pt.js',
+  'https://unpkg.com/flatpickr@4.6.13/dist/themes/dark.css',
   'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css',
   'https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js',
   'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
