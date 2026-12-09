@@ -8,7 +8,7 @@ Só passe para o plano pago quando o primeiro cliente fechar contrato.
 | `01_estrutura.sql` | Tabelas (empresas, usinas, sedes, vistorias, fotos, acessos, histórico), cálculo de distância e alertas, e as telas de status |
 | `02_acessos.sql` | Regras de quem vê o quê, e a pasta privada de fotos (até 1 MB por foto) |
 | `../scripts/gerar_sql_supabase.py` | Gera `dados_locais/supabase_dados_iniciais.sql` com a Usina A, a Unidade Araçatuba e as sedes atuais |
-| `03_exemplo_usinas.sql` | Exemplo fictício para demonstração: Usina A (unidades Araçatuba e Birigui) e Usina B (Unidade Penápolis), com cerca de dois meses de vistorias. Rode depois dos dados iniciais. |
+| `03_exemplo_usinas.sql` | Exemplo fictício para demonstração: Usina A (Unidade Araçatuba com 84 sedes, e Unidade Birigui) e Usina B (Unidade Penápolis), com vistorias desde 20/10 até o dia em que rodar, prazos especiais e uma vistoria desconsiderada. Rode depois dos dados iniciais. |
 
 Os três arquivos podem ser rodados de novo sem perder nem duplicar dados.
 

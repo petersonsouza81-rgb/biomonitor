@@ -53,6 +53,26 @@
       <span class="url">https://petersonsouza81-rgb.github.io/biomonitor/manual.html</span></li>
   </ul>
 
+  <h2>Roteiro de demonstração (dados fictícios, Usina A · Unidade Araçatuba)</h2>
+  <ul>
+    <li class="aviso"><strong>Antes de apresentar:</strong>
+      <span class="desc">abra o painel do Supabase (link abaixo) e, se aparecer "paused", clique em <strong>Resume</strong> e espere ficar "Healthy". Entre no app e confira se a unidade é a Araçatuba (ícone da conta &gt; Usina).</span></li>
+    <li><a href="https://petersonsouza81-rgb.github.io/biomonitor/" target="_blank">1. Mapa de campo</a>
+      <span class="desc">84 sedes com status por cor (verde, amarelo, vermelho) e 4 em cinza com prazo especial. Toque numa sede para ver o cartão e lançar uma vistoria com fotos e GPS.</span></li>
+    <li><a href="https://petersonsouza81-rgb.github.io/biomonitor/relatorio.html" target="_blank">2. Relatório online</a>
+      <span class="desc">Cobertura, em dia, atenção, atrasadas, pressão alta, retorno médio, gráfico semanal e exportação para Excel e PDF.</span></li>
+    <li><a href="https://petersonsouza81-rgb.github.io/biomonitor/relatorio.html#calor" target="_blank">3. Calor &amp; Retorno</a>
+      <span class="desc">Mapa de calor da pressão com raio de 300 m; escolha o período no calendário e compare duas semanas em "Tela Dividida".</span></li>
+    <li><a href="https://petersonsouza81-rgb.github.io/biomonitor/relatorio_sede.html?sede=63" target="_blank">4. Relatório da sede 63 (foco de pressão alta)</a>
+      <span class="desc">Histórico, tratativas, linha do tempo, mapa com o GPS das vistorias e fotos. "Salvar PDF" gera o documento para o cliente. Também boas: sedes 12 e 1.</span></li>
+    <li><a href="https://petersonsouza81-rgb.github.io/biomonitor/prazos_sedes.html" target="_blank">5. Prazo das sedes</a>
+      <span class="desc">Sedes 30, 41, 57 e 66 com prazo especial (sem pressão, sem animais, fora do raio de vinhaça, sem acesso). A sede 19 tem uma vistoria desconsiderada (GPS a mais de 1 km). Filtro "Última vistoria longe da sede" mostra os alertas de GPS.</span></li>
+    <li><strong>Outras unidades</strong>
+      <span class="desc">Ícone da conta &gt; Usina: Unidade Birigui (Usina A) e Unidade Penápolis (Usina B) mostram que cada cliente vê só o que é dele.</span></li>
+    <li><strong>Gerar os dados de novo</strong>
+      <span class="desc">Rode <code>supabase/03_exemplo_usinas.sql</code> no SQL Editor: as vistorias passam a terminar no dia em que rodar. As fotos de exemplo precisam ser geradas de novo depois (peça ao Claude).</span></li>
+  </ul>
+
   <h2>Banco de dados · Supabase (projeto biomonitor, São Paulo)</h2>
   <ul>
     <li><a href="https://supabase.com/dashboard/project/cuquscwkzbnckznebyeq" target="_blank">Painel do projeto</a>
