@@ -48,10 +48,10 @@
     window.PRAZOS = { sedes: (d && d.prazos) || {} };
     ultimasPorSede = null;
     window.DADOS_ATUALIZADO_EM = c ? c.baixadoEm : undefined;
-    // Usina (cliente) e unidade abertas, para títulos de relatórios e arquivos
+    // Cliente (prestadora), usina e unidade abertas, para títulos de relatórios e arquivos
     const u = d && d.usina;
     window.DADOS_UNIDADE = u ? {
-      usina: u.empresa || "", unidade: u.nome || "", municipio: u.municipio || "", uf: u.uf || "",
+      cliente: u.cliente || "", usina: u.empresa || "", unidade: u.nome || "", municipio: u.municipio || "", uf: u.uf || "",
       texto: [u.empresa, u.nome].filter(Boolean).join(" · ")
     } : null;
   }
@@ -216,14 +216,17 @@
   async function baixarDados(usuario) {
     const [perfilR, usinasR, acessosR] = await Promise.all([
       sb.from("perfis").select("nome, matricula, e_admin").eq("id", usuario.id).maybeSingle(),
-      sb.from("usinas").select("id, empresa_id, nome, municipio, uf, verde_max_dias, amarelo_max_dias, distancia_max_metros, inicio_monitoramento, empresas(nome)")
+      sb.from("usinas").select("id, empresa_id, nome, municipio, uf, verde_max_dias, amarelo_max_dias, distancia_max_metros, inicio_monitoramento, empresas(nome, cliente_id, clientes(nome))")
         .eq("ativa", true).order("nome"),
-      sb.from("acessos").select("empresa_id, usina_id, papel").eq("usuario_id", usuario.id)
+      sb.from("acessos").select("cliente_id, empresa_id, usina_id, papel").eq("usuario_id", usuario.id)
     ]);
     if (perfilR.error) throw perfilR.error;
     if (usinasR.error) throw usinasR.error;
     if (acessosR.error) throw acessosR.error;
-    const usinas = usinasR.data.map(u => ({ id: u.id, nome: u.nome, empresa: u.empresas ? u.empresas.nome : "", u: u }));
+    const usinas = usinasR.data.map(u => {
+      const e = u.empresas || {};
+      return { id: u.id, nome: u.nome, empresa: e.nome || "", cliente: e.clientes ? e.clientes.nome : "", u: u };
+    });
     if (!usinas.length) {
       const e = new Error("sem_usina");
       e.semUsina = true;
@@ -251,7 +254,8 @@
     });
     // Gestor (ou admin) desta usina pode mudar prazos e desconsiderar vistorias
     const podeGerir = !!(perfilR.data && perfilR.data.e_admin) || acessosR.data.some(a =>
-      a.papel === "gestor" && (a.usina_id === usinaId || (!a.usina_id && a.empresa_id === usina.empresa_id)));
+      a.papel === "gestor" && (a.usina_id === usinaId || (!a.usina_id && a.empresa_id === usina.empresa_id)
+        || (!a.empresa_id && !!a.cliente_id && a.cliente_id === (usina.empresas || {}).cliente_id)));
 
     // Fotos ficam em pasta privada: cada uma ganha um link temporário
     const links = {};
@@ -269,7 +273,7 @@
 
     return {
       perfil: perfilR.data || {},
-      usinas: usinas.map(u => ({ id: u.id, nome: u.nome, empresa: u.empresa })),
+      usinas: usinas.map(u => ({ id: u.id, nome: u.nome, empresa: u.empresa, cliente: u.cliente })),
       usinaId: usinaId,
       podeGerir: podeGerir,
       dados: {
@@ -280,7 +284,8 @@
           inicio_monitoramento: usina.inicio_monitoramento || ""
         },
         usina: { id: usina.id, nome: usina.nome, municipio: usina.municipio, uf: usina.uf,
-          empresa: usina.empresas ? usina.empresas.nome : "" },
+          empresa: usina.empresas ? usina.empresas.nome : "",
+          cliente: usina.empresas && usina.empresas.clientes ? usina.empresas.clientes.nome : "" },
         sedes: { type: "FeatureCollection", features: sedes.map(sedeParaFeature) },
         vistorias: vistorias.map(v => vistoriaParaPagina(v, fotosPorVistoria[v.id])),
         prazos: prazosPorNum
@@ -595,11 +600,15 @@
     const perfil = cache.perfil || {};
     p.appendChild(elemento("div", { className: "bm-nome", textContent: perfil.nome || cache.email }));
     p.appendChild(elemento("div", { className: "bm-email", textContent: cache.email + (perfil.e_admin ? " · administrador" : "") }));
-    p.appendChild(elemento("label", { textContent: "Usina" }));
+    p.appendChild(elemento("label", { textContent: "Unidade" }));
     const sel = elemento("select", {});
-    (cache.usinas || []).forEach(u => sel.appendChild(elemento("option", {
-      value: u.id, textContent: u.empresa ? `${u.nome} (${u.empresa})` : u.nome, selected: u.id === cache.usinaId
-    })));
+    // Unidades agrupadas por cliente e usina (Cliente · Usina > Unidade)
+    const grupos = {};
+    (cache.usinas || []).forEach(u => {
+      const g = [u.cliente, u.empresa].filter(Boolean).join(" · ") || "Sem usina";
+      if (!grupos[g]) grupos[g] = sel.appendChild(elemento("optgroup", { label: g }));
+      grupos[g].appendChild(elemento("option", { value: u.id, textContent: u.nome, selected: u.id === cache.usinaId }));
+    });
     sel.disabled = (cache.usinas || []).length < 2;
     sel.onchange = () => {
       localStorage.setItem(USINA_KEY, sel.value);

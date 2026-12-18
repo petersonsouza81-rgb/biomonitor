@@ -1,8 +1,9 @@
 -- =========================================================================
 -- BIOMONITOR - EXEMPLO PARA DEMONSTRAÇÃO (dados fictícios)
 --
---   Usina A > Unidade Araçatuba (84 sedes em 8 setores) e Unidade Birigui
---   Usina B > Unidade Penápolis
+--   Prestadora Exemplo (cliente)
+--   ├ Usina A > Unidade Araçatuba (84 sedes em 8 setores) e Unidade Birigui
+--   └ Usina B > Unidade Penápolis
 --
 -- Vistorias desde 20/10 até hoje, com o ritmo e as proporções de uma operação
 -- real (a maioria com pressão baixa, poucos focos, fotos e observações),
@@ -16,11 +17,15 @@ begin;
 -- Sorteios repetíveis: rodar de novo gera as mesmas sedes nos mesmos lugares
 select setseed(0.4242);
 
--- Empresas e unidades -------------------------------------------------------
-insert into public.empresas (id, nome) values
-  ('b10b0000-0000-4000-8000-000000000001', 'Usina A'),
-  ('b10b0000-0000-4000-8000-000000000003', 'Usina B')
+-- Cliente, usinas (empresas) e unidades -------------------------------------
+insert into public.clientes (id, nome) values
+  ('b10b0000-0000-4000-8000-000000000006', 'Prestadora Exemplo')
 on conflict (id) do update set nome = excluded.nome;
+
+insert into public.empresas (id, cliente_id, nome) values
+  ('b10b0000-0000-4000-8000-000000000001', 'b10b0000-0000-4000-8000-000000000006', 'Usina A'),
+  ('b10b0000-0000-4000-8000-000000000003', 'b10b0000-0000-4000-8000-000000000006', 'Usina B')
+on conflict (id) do update set nome = excluded.nome, cliente_id = excluded.cliente_id;
 
 insert into public.usinas (id, empresa_id, nome, municipio, uf, inicio_monitoramento) values
   ('b10b0000-0000-4000-8000-000000000002', 'b10b0000-0000-4000-8000-000000000001', 'Unidade Araçatuba', 'Araçatuba', 'SP', '2026-10-20'),
@@ -183,7 +188,7 @@ where id = (
 commit;
 
 -- Resumo por unidade
-select u.nome as unidade, e.nome as usina,
+select c.nome as cliente, e.nome as usina, u.nome as unidade,
        (select count(*) from public.sedes s where s.usina_id = u.id) as sedes,
        (select count(*) from public.vistorias v where v.usina_id = u.id) as vistorias,
        (select count(*) from public.vw_status_sedes st where st.usina_id = u.id and st.status_cor = 'verde') as em_dia,
@@ -191,4 +196,5 @@ select u.nome as unidade, e.nome as usina,
        (select count(*) from public.vw_status_sedes st where st.usina_id = u.id and st.status_cor = 'vermelho') as atrasadas,
        (select count(*) from public.prazos_sedes pz where pz.usina_id = u.id) as com_prazo
 from public.usinas u join public.empresas e on e.id = u.empresa_id
-order by e.nome, u.nome;
+left join public.clientes c on c.id = e.cliente_id
+order by c.nome, e.nome, u.nome;

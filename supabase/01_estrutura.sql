@@ -6,7 +6,8 @@
 -- atualiza funcoes, gatilhos e telas de consulta.
 --
 -- Organizacao dos dados:
---   empresas (contratantes) > usinas > sedes > vistorias > fotos
+--   clientes (prestadora que contrata) > empresas (cada usina atendida)
+--   > usinas (cada unidade) > sedes > vistorias > fotos
 -- Quem ve o que fica em "acessos" e e garantido pelo 02_acessos.sql.
 -- =========================================================================
 
@@ -15,8 +16,17 @@ create extension if not exists postgis with schema extensions;
 -- -------------------------------------------------------------------------
 -- Tabelas
 -- -------------------------------------------------------------------------
+create table if not exists public.clientes (
+  id         uuid primary key default gen_random_uuid(),
+  nome       text not null,
+  cnpj       text,
+  ativa      boolean not null default true,  -- false = contrato suspenso, ninguem do cliente entra
+  criado_em  timestamptz not null default now()
+);
+
 create table if not exists public.empresas (
   id         uuid primary key default gen_random_uuid(),
+  cliente_id uuid references public.clientes (id) on delete restrict,
   nome       text not null,
   cnpj       text,
   ativa      boolean not null default true,  -- false = contrato suspenso, ninguem da empresa entra
@@ -49,21 +59,34 @@ create table if not exists public.perfis (
   criado_em  timestamptz not null default now()
 );
 
--- Quem pode ver/lancar em qual empresa ou usina.
---   usina_id vazio = todas as usinas da empresa (ex.: gestor da contratante)
+-- Quem pode ver/lancar em qual cliente, empresa ou usina. Cada linha vale para um nivel:
+--   so cliente_id            = todas as usinas e unidades do cliente
+--   empresa_id, usina vazia  = todas as unidades da empresa
+--   empresa_id + usina_id    = so aquela unidade
 --   papel: gestor (ve, corrige e cadastra sedes), tecnico (ve e lanca vistorias), leitor (so ve)
 create table if not exists public.acessos (
   id          uuid primary key default gen_random_uuid(),
   usuario_id  uuid not null references public.perfis (id) on delete cascade,
-  empresa_id  uuid not null references public.empresas (id) on delete cascade,
+  cliente_id  uuid references public.clientes (id) on delete cascade,
+  empresa_id  uuid references public.empresas (id) on delete cascade,
   usina_id    uuid,
   papel       text not null check (papel in ('gestor', 'tecnico', 'leitor')),
   criado_em   timestamptz not null default now(),
   -- a usina precisa ser da mesma empresa
   foreign key (usina_id, empresa_id) references public.usinas (id, empresa_id) on delete cascade
 );
-create unique index if not exists acessos_unico
-  on public.acessos (usuario_id, empresa_id, coalesce(usina_id, '00000000-0000-0000-0000-000000000000'::uuid));
+-- Bancos criados antes do nivel cliente (dez/2026) ganham as colunas novas
+alter table public.empresas add column if not exists cliente_id uuid references public.clientes (id) on delete restrict;
+alter table public.acessos  add column if not exists cliente_id uuid references public.clientes (id) on delete cascade;
+alter table public.acessos  alter column empresa_id drop not null;
+alter table public.acessos  drop constraint if exists acessos_um_nivel;
+alter table public.acessos  add constraint acessos_um_nivel check ((cliente_id is null) <> (empresa_id is null));
+create index if not exists empresas_cliente_idx on public.empresas (cliente_id);
+drop index if exists public.acessos_unico;
+create unique index acessos_unico on public.acessos (usuario_id,
+  coalesce(cliente_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  coalesce(empresa_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  coalesce(usina_id, '00000000-0000-0000-0000-000000000000'::uuid));
 create index if not exists acessos_usuario_idx on public.acessos (usuario_id);
 
 create table if not exists public.sedes (

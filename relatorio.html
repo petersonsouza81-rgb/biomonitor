@@ -1778,10 +1778,11 @@
         return;
       }
 
-      const un = window.DADOS_UNIDADE || { usina: "", unidade: "" };
+      const un = window.DADOS_UNIDADE || { cliente: "", usina: "", unidade: "" };
 
       // 1. Dados da Planilha: Status Atual das Sedes
       const dadosAbaSedes = listaSedesGeral.map(s => ({
+        "Cliente": un.cliente || "",
         "Usina": un.usina,
         "Unidade": un.unidade,
         "Nº Sede": s.num_sede,
@@ -1807,6 +1808,7 @@
 
       // 2. Dados da Planilha: Histórico Completo de Vistorias
       const dadosAbaHistorico = listaHistoricoGeral.map(v => ({
+        "Cliente": un.cliente || "",
         "Usina": un.usina,
         "Unidade": un.unidade,
         "Nº Sede": v.num_sede,

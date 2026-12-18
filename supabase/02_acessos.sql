@@ -8,8 +8,9 @@
 --   gestor                          ve, corrige vistorias e cadastra sedes
 --   tecnico                         ve e lanca vistorias com fotos
 --   leitor                          so ve
--- O papel vale para a usina do acesso, ou para todas da empresa se a usina
--- ficar vazia. Empresa ou usina desativada corta o acesso de todos (menos o admin).
+-- O papel vale para o nivel do acesso: uma unidade (usina), todas as unidades
+-- de uma empresa, ou tudo de um cliente. Cliente, empresa ou unidade
+-- desativada corta o acesso de todos (menos o admin).
 -- =========================================================================
 
 -- -------------------------------------------------------------------------
@@ -26,14 +27,29 @@ create or replace function public.tem_acesso(
 ) returns boolean language sql stable security definer set search_path = public as $$
   select public.eh_admin() or exists (
     select 1
-    from public.acessos a
-    join public.empresas e on e.id = a.empresa_id and e.ativa
-    join public.usinas u on u.empresa_id = a.empresa_id and u.ativa
-    where a.usuario_id = auth.uid()
-      and u.id = p_usina
-      and (a.usina_id is null or a.usina_id = p_usina)
-      and a.papel = any (p_papeis)
+    from public.usinas u
+    join public.empresas e on e.id = u.empresa_id and e.ativa
+    left join public.clientes c on c.id = e.cliente_id
+    join public.acessos a on a.usuario_id = auth.uid() and a.papel = any (p_papeis)
+    where u.id = p_usina and u.ativa
+      and (c.id is null or c.ativa)
+      and (a.usina_id = u.id
+        or (a.usina_id is null and a.empresa_id = e.id)
+        or (a.empresa_id is null and a.cliente_id = e.cliente_id))
   )
+$$;
+
+-- Ve o cliente ou a empresa quem ve alguma unidade dela
+create or replace function public.ve_empresa(p_empresa uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.eh_admin() or exists (
+    select 1 from public.usinas u where u.empresa_id = p_empresa and public.tem_acesso(u.id))
+$$;
+
+create or replace function public.ve_cliente(p_cliente uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.eh_admin() or exists (
+    select 1 from public.empresas e where e.cliente_id = p_cliente and public.ve_empresa(e.id))
 $$;
 
 -- Primeira pasta do caminho de uma foto no Storage = usina (texto invalido vira vazio)
@@ -60,6 +76,7 @@ grant update (nome, matricula) on public.perfis to authenticated;
 -- Historico e so leitura (quem grava sao os gatilhos)
 revoke insert, update, delete, truncate on public.historico from authenticated;
 
+alter table public.clientes  enable row level security;
 alter table public.empresas  enable row level security;
 alter table public.usinas    enable row level security;
 alter table public.perfis    enable row level security;
@@ -74,11 +91,18 @@ alter table public.prazos_sedes enable row level security;
 -- Regras por tabela
 -- -------------------------------------------------------------------------
 
+-- clientes
+drop policy if exists "ver clientes" on public.clientes;
+create policy "ver clientes" on public.clientes for select to authenticated
+  using (public.ve_cliente(id));
+drop policy if exists "admin cuida dos clientes" on public.clientes;
+create policy "admin cuida dos clientes" on public.clientes for all to authenticated
+  using (public.eh_admin()) with check (public.eh_admin());
+
 -- empresas
 drop policy if exists "ver empresas" on public.empresas;
 create policy "ver empresas" on public.empresas for select to authenticated
-  using (public.eh_admin() or exists (
-    select 1 from public.acessos a where a.usuario_id = auth.uid() and a.empresa_id = empresas.id and empresas.ativa));
+  using (public.ve_empresa(id));
 drop policy if exists "admin cuida das empresas" on public.empresas;
 create policy "admin cuida das empresas" on public.empresas for all to authenticated
   using (public.eh_admin()) with check (public.eh_admin());

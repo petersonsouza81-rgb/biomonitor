@@ -45,7 +45,7 @@ where id = (select id from auth.users where email = 'SEU_EMAIL_AQUI');
 
 Em **Table Editor**, a tabela `sedes` deve ter 24 linhas e `usinas` deve ter a "Unidade Araçatuba". Com o exemplo (`03_exemplo_usinas.sql`) rodado, são 46 sedes em 3 unidades.
 
-No banco, "empresa" é a usina (o cliente) e "usina" é cada unidade dela.
+No banco, "cliente" é a prestadora que contrata o BioMonitor, "empresa" é cada usina atendida por ela e "usina" é cada unidade da usina.
 
 ## Chaves do projeto
 
@@ -56,9 +56,13 @@ Em **Project Settings > API Keys** existem dois tipos de chave:
 
 ## Como funcionam os acessos
 
-- **Empresa > usinas > sedes > vistorias > fotos.** Cada vistoria pertence à usina da sua sede.
-- Na tabela `acessos`, cada linha dá a um usuário um papel em uma empresa: **gestor**, **tecnico** ou **leitor**. Se a usina ficar vazia, o papel vale para todas as usinas da empresa.
-- Se você marcar `ativa = false` em uma empresa ou usina, ninguém dela entra mais (por exemplo, com o contrato suspenso). Os dados continuam guardados.
+- **Cliente > empresas (usinas) > usinas (unidades) > sedes > vistorias > fotos.** Cada vistoria pertence à unidade da sua sede.
+- Na tabela `acessos`, cada linha dá a um usuário um papel (**gestor**, **tecnico** ou **leitor**) em um nível:
+  - só `cliente_id`: tudo do cliente (todas as usinas e unidades);
+  - `empresa_id` com `usina_id` vazio: todas as unidades daquela usina;
+  - `empresa_id` e `usina_id`: só aquela unidade.
+- O administrador (`perfis.e_admin`) vê tudo.
+- Se você marcar `ativa = false` em um cliente, empresa ou unidade, ninguém dele entra mais (por exemplo, com o contrato suspenso). Os dados continuam guardados.
 - Toda criação, correção ou exclusão de vistoria, sede, acesso ou prazo fica registrada em `historico`, com quem fez e quando.
 - **Prazo especial por sede** (`prazos_sedes`, de 16 a 90 dias): o gestor define na página `prazos_sedes.html`. Ele acaba sozinho na primeira vistoria feita depois de definido. Na mesma página, o gestor pode **desconsiderar** uma vistoria (colunas `desconsiderada_*` em `vistorias`): ela continua guardada, mas não conta no status.
 

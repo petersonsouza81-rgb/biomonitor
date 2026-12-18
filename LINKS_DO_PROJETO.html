@@ -67,8 +67,8 @@
       <span class="desc">Histórico, tratativas, linha do tempo, mapa com o GPS das vistorias e fotos. "Salvar PDF" gera o documento para o cliente. Também boas: sedes 12 e 1.</span></li>
     <li><a href="https://petersonsouza81-rgb.github.io/biomonitor/prazos_sedes.html" target="_blank">5. Prazo das sedes</a>
       <span class="desc">Sedes 30, 41, 57 e 66 com prazo especial (sem pressão, sem animais, fora do raio de vinhaça, sem acesso). A sede 19 tem uma vistoria desconsiderada (GPS a mais de 1 km). Filtro "Última vistoria longe da sede" mostra os alertas de GPS.</span></li>
-    <li><strong>Outras unidades</strong>
-      <span class="desc">Ícone da conta &gt; Usina: Unidade Birigui (Usina A) e Unidade Penápolis (Usina B) mostram que cada cliente vê só o que é dele.</span></li>
+    <li><strong>Outras unidades e níveis de acesso</strong>
+      <span class="desc">Ícone da conta &gt; Unidade: as unidades aparecem agrupadas por cliente e usina (Prestadora Exemplo · Usina A &gt; Araçatuba e Birigui; Prestadora Exemplo · Usina B &gt; Penápolis). O acesso pode ser dado ao cliente inteiro, a uma usina ou a uma só unidade, e cada pessoa vê só o seu nível.</span></li>
     <li><strong>Gerar os dados de novo</strong>
       <span class="desc">Rode <code>supabase/03_exemplo_usinas.sql</code> no SQL Editor: as vistorias passam a terminar no dia em que rodar. As fotos (reais do NoFly, com o carimbo refeito com dados fictícios) precisam ser colocadas de novo depois (peça ao Claude).</span></li>
   </ul>
@@ -81,7 +81,7 @@
     <li><a href="https://supabase.com/dashboard/project/cuquscwkzbnckznebyeq/auth/users" target="_blank">Usuários (criar logins da equipe)</a>
       <span class="url">https://supabase.com/dashboard/project/cuquscwkzbnckznebyeq/auth/users</span>
       <span class="desc">Add user &gt; Create new user, marcando Auto Confirm User. Depois o acesso à usina é dado na tabela <code>acessos</code>.</span></li>
-    <li><a href="https://supabase.com/dashboard/project/cuquscwkzbnckznebyeq/editor" target="_blank">Tabelas (empresas, usinas, sedes, vistorias, acessos)</a>
+    <li><a href="https://supabase.com/dashboard/project/cuquscwkzbnckznebyeq/editor" target="_blank">Tabelas (clientes, empresas, usinas, sedes, vistorias, acessos)</a>
       <span class="url">https://supabase.com/dashboard/project/cuquscwkzbnckznebyeq/editor</span></li>
     <li><a href="https://supabase.com/dashboard/project/cuquscwkzbnckznebyeq/sql/new" target="_blank">SQL Editor</a>
       <span class="url">https://supabase.com/dashboard/project/cuquscwkzbnckznebyeq/sql/new</span></li>
@@ -111,7 +111,7 @@
     <li><strong>supabase/LEIA-ME.md</strong>
       <span class="desc">Como o banco está organizado, como criar o administrador e os arquivos SQL (estrutura, acessos e exemplo das usinas).</span></li>
     <li><strong>supabase/03_exemplo_usinas.sql</strong>
-      <span class="desc">Gera de novo o exemplo: Usina A (Araçatuba e Birigui) e Usina B (Penápolis).</span></li>
+      <span class="desc">Gera de novo o exemplo: cliente Prestadora Exemplo, com Usina A (Araçatuba e Birigui) e Usina B (Penápolis).</span></li>
   </ul>
 
   <h2>Antigo (não usado mais)</h2>
