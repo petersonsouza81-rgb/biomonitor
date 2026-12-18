@@ -24,7 +24,7 @@
   let cache = lerCache();
   let sessao = null;
   let atualizando = false;
-  let ultimasPorSede = null; // cache da última vistoria de cada sede (prazo especial)
+  let ultimasPorSede = null; // cache das vistorias de cada sede por data (prazo especial)
 
   function lerCache() {
     try { return JSON.parse(localStorage.getItem(CACHE_KEY) || "null"); } catch (e) { return null; }
@@ -79,33 +79,45 @@
     return isNaN(m) ? null : m;
   }
 
-  // Última vistoria válida de cada sede (banco + vistorias guardadas neste celular)
-  function ultimaVistoria(num) {
+  // Vistorias válidas de cada sede em ordem de data (banco + vistorias guardadas neste celular)
+  function vistoriasDaSede(num) {
     if (!ultimasPorSede) {
       ultimasPorSede = {};
       let lista = (window.DADOS_VISTORIAS_KOBO || []).slice();
       try { lista = lista.concat(JSON.parse(localStorage.getItem("visitas_historico") || "[]")); } catch (e) {}
       lista.forEach(v => {
         const m = v && momento(v), n = v && String(v.num_sede || "");
-        if (m && n && (!ultimasPorSede[n] || m > ultimasPorSede[n].quando)) {
-          ultimasPorSede[n] = { quando: m, data: v.data_vistoria || v.data, hora: v.hora_vistoria || v.hora || "" };
-        }
+        if (m && n) (ultimasPorSede[n] = ultimasPorSede[n] || []).push({ quando: m, data: v.data_vistoria || v.data, hora: v.hora_vistoria || v.hora || "" });
       });
+      Object.values(ultimasPorSede).forEach(vs => vs.sort((x, y) => x.quando - y.quando));
     }
-    return ultimasPorSede[String(num)] || null;
+    return ultimasPorSede[String(num)] || [];
   }
 
-  // A primeira vistoria feita depois que o prazo foi definido (e a partir do início) encerra o prazo:
-  // a sede volta ao prazo normal sozinha. Devolve essa vistoria, ou null se o prazo segue valendo.
-  window.prazoEncerradoPor = function (num) {
-    const p = window.PRAZOS.sedes[String(num)];
+  // Quando o prazo passou a valer: a data de início ou o momento em que foi definido, o mais tarde
+  function comecoPrazo(p) {
     const inicio = p && deISO(p.inicio);
     if (!inicio) return null;
-    let limite = inicio;
     const definido = p.em ? new Date(p.em) : null;
-    if (definido && !isNaN(definido) && definido > limite) limite = definido;
-    const u = ultimaVistoria(num);
-    return u && u.quando > limite ? u : null;
+    return definido && !isNaN(definido) && definido > inicio ? definido : inicio;
+  }
+
+  // A primeira vistoria feita depois que o prazo passou a valer encerra o prazo:
+  // a sede volta ao prazo normal sozinha. Devolve essa vistoria, ou null se o prazo segue valendo.
+  window.prazoEncerradoPor = function (num) {
+    const limite = comecoPrazo(window.PRAZOS.sedes[String(num)]);
+    if (!limite) return null;
+    return vistoriasDaSede(num).find(v => v.quando > limite) || null;
+  };
+
+  // Período em que o prazo valeu: { de, ate (null = ainda valendo), dias, inicio, motivo, solicitante } ou null.
+  // Serve para filtros por data: um período antigo, antes do prazo, mostra a sede normal.
+  window.janelaPrazo = function (num) {
+    const p = window.PRAZOS.sedes[String(num)];
+    const de = comecoPrazo(p);
+    if (!de || !(p.dias > 0)) return null;
+    const fim = window.prazoEncerradoPor(num);
+    return { de: de, ate: fim ? fim.quando : null, dias: p.dias, inicio: deISO(p.inicio), motivo: p.motivo || "", solicitante: p.solicitante || "" };
   };
 
   // Prazo especial em vigor da sede, ou null (prazo normal)

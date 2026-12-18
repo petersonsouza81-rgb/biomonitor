@@ -40,9 +40,9 @@
       --status-verde: #22c55e;
       --status-amarelo: #eab308;
       --status-vermelho: #ef4444;
-      --status-alta: #ef4444;
-      --status-media: #f97316;
-      --status-baixa: #3b82f6;
+      --status-alta: #d03b3b;
+      --status-media: #fab219;
+      --status-baixa: #0ca30c;
     }
 
     * {
@@ -216,7 +216,7 @@
     .legend-gradient-bar {
       height: 10px;
       border-radius: 5px;
-      background: linear-gradient(to right, #3b82f6, #06b6d4, #22c55e, #eab308, #ef4444);
+      background: linear-gradient(to right, #0ca30c 0 31%, #fab219 35% 64%, #d03b3b 68%);
       margin: 6px 0;
       box-shadow: 0 1px 4px rgba(0,0,0,0.3);
     }
@@ -243,16 +243,16 @@
 
     /* ÍCONE CUSTOMIZADO DE PONTO NO MAPA */
     .sede-heat-pin {
-      width: 26px;
-      height: 26px;
+      width: 19px;
+      height: 19px;
       border-radius: 50%;
       display: flex;
       align-items: center;
       justify-content: center;
       color: #fff;
-      font-size: 10px;
+      font-size: 8px;
       font-weight: 800;
-      border: 2px solid #fff;
+      border: 1.5px solid #fff;
       box-shadow: 0 2px 8px rgba(0,0,0,0.6);
       cursor: pointer;
       transition: transform 0.2s;
@@ -268,23 +268,23 @@
       background: rgba(148, 163, 184, 0.25);
       border-color: rgba(255, 255, 255, 0.35);
       color: #cbd5e1;
-      width: 20px;
-      height: 20px;
-      font-size: 9px;
+      width: 15px;
+      height: 15px;
+      font-size: 7px;
     }
     /* Prazo indeterminado: cinza claro (como no app) quando nao visitada no periodo */
     .sede-heat-pin.prazo {
       background: #d5dbe1;
       border-color: #fff;
       color: #334155;
-      width: 22px;
-      height: 22px;
-      font-size: 9px;
+      width: 16px;
+      height: 16px;
+      font-size: 7px;
     }
     /* Visitada no periodo, mas com prazo indeterminado: anel cinza claro tracejado */
     .sede-heat-pin.com-prazo {
-      outline: 3px dashed #d5dbe1;
-      outline-offset: 2px;
+      outline: 2px dashed #d5dbe1;
+      outline-offset: 1px;
     }
 
     /* Periodo (um campo com calendario) */
@@ -479,9 +479,6 @@
 
   <!-- Leaflet JS -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
-  <!-- Leaflet.heat JS (Algoritmo de Densidade de Kernel) -->
-  <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
 
   <!-- Calendario de periodo em portugues -->
   <script src="https://unpkg.com/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
@@ -715,11 +712,22 @@
     // =========================================================================
     // INICIALIZAÇÃO DOS MAPAS LEAFLET
     // =========================================================================
-    function getTileLayer() {
-      return L.tileLayer("https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}", {
+    // Fundo: satelite sem nomes + nomes de cidades/estradas numa camada propria,
+    // para o calor ficar ENTRE os dois (o calor nao apaga os nomes)
+    // Camadas (de baixo para cima): satelite 200 | calor 400 (overlayPane) | raio 300m 410 | nomes 420 | pinos 600
+    function adicionarFundo(map) {
+      map.createPane("raios").style.zIndex = 410;
+      map.createPane("rotulos").style.zIndex = 420;
+      map.getPane("rotulos").style.pointerEvents = "none";
+      L.tileLayer("https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}", {
         maxZoom: 20,
         subdomains: ["mt0", "mt1", "mt2", "mt3"]
-      });
+      }).addTo(map);
+      L.tileLayer("https://mt1.google.com/vt/lyrs=h&x={x}&y={y}&z={z}", {
+        maxZoom: 20,
+        subdomains: ["mt0", "mt1", "mt2", "mt3"],
+        pane: "rotulos"
+      }).addTo(map);
     }
 
     function initMapLeft() {
@@ -728,20 +736,12 @@
         zoom: 12,
         zoomControl: true
       });
-      getTileLayer().addTo(mapLeft);
+      adicionarFundo(mapLeft);
 
       circlesLayerLeft = L.layerGroup().addTo(mapLeft);
       markersLayerLeft = L.layerGroup().addTo(mapLeft);
 
       setupSyncEvent(mapLeft, () => mapRight);
-
-      // Ajuste dinâmico de escala do raio de calor ao dar zoom
-      mapLeft.on("zoomend", () => {
-        if (heatLayerLeft) {
-          const rPx = calcularRaioPixels300m(mapLeft);
-          heatLayerLeft.setOptions({ radius: rPx, blur: Math.round(rPx * 0.7) });
-        }
-      });
     }
 
     function initMapRight() {
@@ -751,30 +751,76 @@
         zoom: mapLeft.getZoom(),
         zoomControl: true
       });
-      getTileLayer().addTo(mapRight);
+      adicionarFundo(mapRight);
 
       circlesLayerRight = L.layerGroup().addTo(mapRight);
       markersLayerRight = L.layerGroup().addTo(mapRight);
 
       setupSyncEvent(mapRight, () => mapLeft);
+    }
 
-      mapRight.on("zoomend", () => {
-        if (heatLayerRight) {
-          const rPx = calcularRaioPixels300m(mapRight);
-          heatLayerRight.setOptions({ radius: rPx, blur: Math.round(rPx * 0.7) });
+    // =========================================================================
+    // CALOR POR MÉDIA (interpolação pela distância, IDW)
+    // Cada pixel recebe a média ponderada das sedes vistoriadas próximas (peso 1/distância², mínimo 50 m).
+    // Diferente de somar manchas: uma área só com pressão baixa fica azul, e a mancha de uma sede
+    // ruim não invade a área das boas. Até ~1,2 km a mancha é cheia; até ~2,5 km vai sumindo;
+    // longe de qualquer vistoria não pinta nada.
+    // A cor usa AS MESMAS FAIXAS dos pinos, com transição curta entre uma faixa e outra.
+    // =========================================================================
+    const CORES_CALOR = {
+      // Pressão: Baixa = 1, Média = 2, Alta = 3
+      pressao: [[1, [12, 163, 12]], [1.45, [12, 163, 12]], [1.55, [250, 178, 25]], [2.45, [250, 178, 25]], [2.55, [208, 59, 59]], [3, [208, 59, 59]]],
+      // Frequência: 1, 2, 3 ou mais visitas no período
+      frequencia: [[1, [16, 185, 129]], [1.45, [16, 185, 129]], [1.55, [245, 158, 11]], [2.45, [245, 158, 11]], [2.55, [139, 92, 246]], [3, [139, 92, 246]]]
+    };
+    function corCalor(v, tipo) {
+      const e = CORES_CALOR[tipo] || CORES_CALOR.pressao;
+      for (let i = 1; i < e.length; i++) if (v <= e[i][0]) {
+        const [a, ca] = e[i - 1], [b, cb] = e[i], t = Math.max(0, (v - a) / (b - a));
+        return ca.map((c, k) => Math.round(c + (cb[k] - c) * t));
+      }
+      return e[e.length - 1][1];
+    }
+    const CamadaMedia = L.Layer.extend({
+      initialize(pts, opc) { this._pts = pts; this._o = Object.assign({ alcance: 2500, inicioFade: 1200, opacidade: 0.55, celula: 4, tipo: "pressao" }, opc); },
+      onAdd(map) {
+        this._map = map;
+        this._c = L.DomUtil.create("canvas", "leaflet-zoom-hide");
+        Object.assign(this._c.style, { position: "absolute", pointerEvents: "none" });
+        map.getPane("overlayPane").appendChild(this._c); // abaixo do raio 300m (410), dos nomes (420) e dos pinos (600)
+        map.on("moveend zoomend resize", this._desenhar, this);
+        this._desenhar();
+      },
+      onRemove(map) { map.off("moveend zoomend resize", this._desenhar, this); this._c.remove(); },
+      _desenhar() {
+        const m = this._map, tam = m.getSize(), o = this._o, cv = this._c;
+        L.DomUtil.setPosition(cv, m.containerPointToLayerPoint([0, 0]));
+        cv.width = tam.x; cv.height = tam.y;
+        const mpp = 156543.03 * Math.cos(m.getCenter().lat * Math.PI / 180) / Math.pow(2, m.getZoom()); // metros por pixel
+        const alc = o.alcance / mpp, ini = o.inicioFade / mpp, alc2 = alc * alc, min2 = (50 / mpp) ** 2, cel = o.celula;
+        const P = this._pts.map(r => { const p = m.latLngToContainerPoint([r.lat, r.lon]); return [p.x, p.y, r.valor]; })
+          .filter(([x, y]) => x > -alc && y > -alc && x < tam.x + alc && y < tam.y + alc);
+        const w = Math.ceil(tam.x / cel), h = Math.ceil(tam.y / cel);
+        if (!P.length || !w || !h) return;
+        const peq = document.createElement("canvas"); peq.width = w; peq.height = h;
+        const ctx = peq.getContext("2d"), img = ctx.createImageData(w, h), d = img.data;
+        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+          const x = (i + .5) * cel, y = (j + .5) * cel; let sw = 0, sv = 0, dmin = Infinity;
+          for (const [px, py, q] of P) {
+            const dd = (px - x) ** 2 + (py - y) ** 2; if (dd > alc2) continue;
+            if (dd < dmin) dmin = dd;
+            const wt = 1 / Math.max(dd, min2); sw += wt; sv += wt * q;
+          }
+          if (!sw) continue;
+          const dist = Math.sqrt(dmin), f = dist <= ini ? 1 : Math.max(0, 1 - (dist - ini) / (alc - ini)), suave = f * f * (3 - 2 * f);
+          const [r, g, b] = corCalor(sv / sw, o.tipo), k = (j * w + i) * 4;
+          d[k] = r; d[k + 1] = g; d[k + 2] = b; d[k + 3] = Math.round(255 * o.opacidade * suave);
         }
-      });
-    }
-
-    // Calcula raio em pixels equivalente a 300 metros no terreno de acordo com a latitude e zoom
-    function calcularRaioPixels300m(mapInstance) {
-      if (!mapInstance) return 40;
-      const z = mapInstance.getZoom();
-      const lat = mapInstance.getCenter().lat;
-      const metersPerPixel = (156543.03392 * Math.cos(lat * Math.PI / 180)) / Math.pow(2, z);
-      const px = Math.round(300 / metersPerPixel);
-      return Math.max(20, Math.min(px, 300));
-    }
+        ctx.putImageData(img, 0, 0);
+        const g2 = cv.getContext("2d"); g2.imageSmoothingEnabled = true; g2.imageSmoothingQuality = "high";
+        g2.drawImage(peq, 0, 0, w * cel, h * cel);
+      }
+    });
 
     // Sincronizador bidirecional suave entre mapas
     let syncingMap = false;
@@ -878,12 +924,13 @@
         const dotsEl = document.getElementById(`legend-dots-${side}`);
 
         if (titleEl) {
-          titleEl.innerText = isPressao ? "Pressão de Moscas" : "Frequência de Visitas";
+          titleEl.innerHTML = (isPressao ? "Pressão de Moscas" : "Frequência de Visitas") + '<br><span style="font-weight:500; font-size:10px; color:var(--text-muted);">Calor: média das sedes próximas</span>';
         }
         if (gradEl) {
+          // Mesmas faixas e cores dos pinos (o calor nunca contradiz o pino)
           gradEl.style.background = isPressao
-            ? "linear-gradient(to right, #3b82f6, #06b6d4, #22c55e, #eab308, #ef4444)"
-            : "linear-gradient(to right, #10b981, #f59e0b, #8b5cf6)";
+            ? "linear-gradient(to right, #0ca30c 0 31%, #fab219 35% 64%, #d03b3b 68%)"
+            : "linear-gradient(to right, #10b981 0 31%, #f59e0b 35% 64%, #8b5cf6 68%)";
         }
         if (labelsEl) {
           labelsEl.innerHTML = isPressao
@@ -910,18 +957,28 @@
     // =========================================================================
     // RENDERIZAÇÃO DOS MAPAS POR SEMANA (CALOR 300M + PINS)
     // =========================================================================
-    // Prazo indeterminado (prazo especial do gestor), definido em biomonitor_nuvem.js
-    function prazoSede(num) {
-      return typeof prazoDaSede === "function" ? prazoDaSede(num) : null;
+    // Prazo indeterminado (prazo especial do gestor), definido em biomonitor_nuvem.js.
+    // A sede só conta como prazo indeterminado se o prazo valeu O PERÍODO TODO escolhido.
+    // Num período antigo (antes do prazo) ou que pega parte do tempo normal, ela aparece normal.
+    // O prazo acaba com a primeira vistoria depois dele.
+    function janelaSede(num) {
+      return typeof janelaPrazo === "function" ? janelaPrazo(num) : null;
+    }
+    function prazoNoPeriodo(num, periodo) {
+      const j = janelaSede(num);
+      if (!j || !periodo) return null;
+      const diaDoComeco = new Date(j.de.getFullYear(), j.de.getMonth(), j.de.getDate());
+      const fimDoDia = new Date(periodo.fim.getFullYear(), periodo.fim.getMonth(), periodo.fim.getDate(), 23, 59, 59);
+      return diaDoComeco <= periodo.ini && (!j.ate || j.ate > fimDoDia) ? j : null;
     }
     function existePrazoIndeterminado() {
-      for (const num of mapaSedes.keys()) if (prazoSede(num)) return true;
+      for (const num of mapaSedes.keys()) if (janelaSede(num)) return true;
       return false;
     }
     function textoPrazo(p) {
       const esc = t => { const d = document.createElement("div"); d.textContent = t || ""; return d.innerHTML; };
       const dd = d => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
-      return `Prazo indeterminado desde ${dd(p.inicio)}` + (p.motivo ? `: ${esc(p.motivo)}` : "");
+      return (p.ate ? `Prazo indeterminado de ${dd(p.inicio)} a ${dd(p.ate)}` : `Prazo indeterminado desde ${dd(p.inicio)}`) + (p.motivo ? `: ${esc(p.motivo)}` : "");
     }
 
     // ---- Periodo: um campo com calendario (clica no primeiro e no ultimo dia) ----
@@ -1008,10 +1065,10 @@
         mapInstance.removeLayer(heatLayerRef);
       }
 
-      // Opcao "Prazo indeterminado" desmarcada: essas sedes saem do mapa e dos numeros
-      const ocultar = num => !exibirPrazo && !!prazoSede(num);
-      const vistorias = getVistoriasDoPeriodo(periodo).filter(v => !ocultar(String(v.num_sede || "").trim()));
-      const heatPoints = [];
+      // Toda vistoria é real e conta. O prazo indeterminado só afeta a sede SEM vistoria no período
+      // em que o prazo estava valendo: desmarcada a opção, ela sai do mapa; marcada, fica cinza claro.
+      const vistorias = getVistoriasDoPeriodo(periodo);
+      const pontosCalor = []; // { lat, lon, valor } das sedes vistoriadas no período
       const sedesNaSemana = new Map();
 
       let countAlta = 0;
@@ -1033,10 +1090,11 @@
 
       // 1. Renderizar Sedes e Círculos de 300 Metros
       mapaSedes.forEach(sede => {
-        if (ocultar(sede.num_sede)) return;
         const visitasDestaSede = sedesNaSemana.get(sede.num_sede);
+        const prazoPeriodo = prazoNoPeriodo(sede.num_sede, periodo);
+        if (prazoPeriodo && !exibirPrazo && !(visitasDestaSede && visitasDestaSede.length)) return;
         const [lat, lon] = sede.coords;
-        const prazo = exibirPrazo ? prazoSede(sede.num_sede) : null;
+        const prazo = exibirPrazo ? prazoPeriodo : null;
         const linhaPrazo = prazo ? `<br><span style="color:#64748b;"><i class="fa-solid fa-hourglass-half"></i> ${textoPrazo(prazo)}</span>` : "";
 
         if (visitasDestaSede && visitasDestaSede.length > 0) {
@@ -1046,25 +1104,23 @@
           const qtdVisitas = visitasDestaSede.length;
 
           let classeP = "media";
-          let corHex = "#f97316";
-          let pesoCalor = 0.6;
+          let corHex = "#fab219";
+          let valorCalor = 2; // Média
           let labelTooltip = "";
           let pinTitle = "";
 
           if (tipoCalor === "frequencia") {
             // MODO FREQUÊNCIA DE VISITAS
+            valorCalor = Math.min(qtdVisitas, 3);
             if (qtdVisitas >= 3) {
               classeP = "freq-3";
               corHex = "#8b5cf6";
-              pesoCalor = 1.0;
             } else if (qtdVisitas === 2) {
               classeP = "freq-2";
               corHex = "#f59e0b";
-              pesoCalor = 0.65;
             } else {
               classeP = "freq-1";
               corHex = "#10b981";
-              pesoCalor = 0.35;
             }
             labelTooltip = `<strong>Frequência de Visitas:</strong> <span style="font-weight:700; color:${corHex};">${qtdVisitas} visita(s) no período</span>`;
             pinTitle = `Sede ${sede.num_sede} - ${qtdVisitas} visita(s) no período`;
@@ -1072,25 +1128,23 @@
             // MODO PRESSÃO DE MOSCAS
             if (pressao === "Alta") {
               classeP = "alta";
-              corHex = "#ef4444";
+              corHex = "#d03b3b";
               countAlta++;
-              pesoCalor = 0.95;
+              valorCalor = 3;
             } else if (pressao === "Baixa") {
               classeP = "baixa";
-              corHex = "#3b82f6";
-              pesoCalor = 0.35;
-            }
-            if (bandeiras > 0) {
-              pesoCalor = Math.min(1.0, 0.3 + (bandeiras / 55));
+              corHex = "#0ca30c";
+              valorCalor = 1;
             }
             labelTooltip = `<strong>Pressão de Moscas:</strong> ${pressao} (${bandeiras} bandeiras)`;
             pinTitle = `Sede ${sede.num_sede} - ${pressao} (${bandeiras} bandeiras)`;
           }
 
-          heatPoints.push([lat, lon, pesoCalor]);
+          pontosCalor.push({ lat, lon, valor: valorCalor });
 
-          // CÍRCULO FÍSICO COM RAIO EXATO DE 300 METROS
+          // CÍRCULO FÍSICO COM RAIO EXATO DE 300 METROS (acima do calor)
           const circulo300m = L.circle([lat, lon], {
+            pane: "raios",
             radius: 300, // 300 metros exatos no terreno!
             color: corHex,
             weight: 2,
@@ -1118,8 +1172,8 @@
           const pinIcon = L.divIcon({
             html: pinHtml,
             className: "custom-heat-pin-wrapper",
-            iconSize: [26, 26],
-            iconAnchor: [13, 13]
+            iconSize: [19, 19],
+            iconAnchor: [9.5, 9.5]
           });
 
           const m = L.marker([lat, lon], { icon: pinIcon });
@@ -1140,7 +1194,7 @@
           m.addTo(markersLayerRef);
         } else {
           // Sede NÃO visitada no período: ghost discreto, ou cinza claro se tem prazo indeterminado
-          const tam = prazo ? 22 : 20;
+          const tam = prazo ? 16 : 15;
           const ghostHtml = prazo
             ? `<div class="sede-heat-pin prazo" title="Sede ${sede.num_sede} - Prazo indeterminado">${sede.num_sede}</div>`
             : `<div class="sede-heat-pin ghost" title="Sede ${sede.num_sede} (Não visitada no período)">${sede.num_sede}</div>`;
@@ -1162,32 +1216,8 @@
         statsElements.alta.innerText = countAlta;
       }
 
-      // 2. Camada de Heatmap ajustada para 300 metros
-      let newHeatLayer = null;
-      if (heatPoints.length > 0 && typeof L.heatLayer !== "undefined") {
-        const rPx = calcularRaioPixels300m(mapInstance);
-        const gradienteHeat = (tipoCalor === "frequencia") ? {
-          0.2: "#10b981",
-          0.6: "#f59e0b",
-          1.0: "#8b5cf6"
-        } : {
-          0.2: "#3b82f6",
-          0.4: "#06b6d4",
-          0.6: "#22c55e",
-          0.8: "#eab308",
-          1.0: "#ef4444"
-        };
-
-        newHeatLayer = L.heatLayer(heatPoints, {
-          radius: rPx,
-          blur: Math.round(rPx * 0.7),
-          maxZoom: 17,
-          max: 1.0,
-          gradient: gradienteHeat
-        }).addTo(mapInstance);
-      }
-
-      return newHeatLayer;
+      // 2. Calor por média das sedes próximas (abaixo dos nomes e dos pinos)
+      return pontosCalor.length ? new CamadaMedia(pontosCalor, { tipo: tipoCalor }).addTo(mapInstance) : null;
     }
 
     function atualizarMapaEsquerdo() {

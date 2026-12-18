@@ -1,5 +1,5 @@
 // A versao abaixo e atualizada automaticamente por scripts/atualizar_base_web.py
-const CACHE_NAME = 'biomonitor-sedes-20261217-cliente';
+const CACHE_NAME = 'biomonitor-sedes-20261218-calor';
 
 // Arquivos do proprio app
 const ASSETS_LOCAIS = [
@@ -27,7 +27,6 @@ const ASSETS_LOCAIS = [
 const ASSETS_EXTERNOS = [
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
-  'https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js',
   'https://unpkg.com/flatpickr@4.6.13/dist/flatpickr.min.js',
   'https://unpkg.com/flatpickr@4.6.13/dist/l10n/pt.js',
   'https://unpkg.com/flatpickr@4.6.13/dist/themes/dark.css',
